@@ -367,7 +367,7 @@ class TurfCoordinator(DataUpdateCoordinator[SiteState]):
         yesterday = today - timedelta(days=1)
         earliest = today - timedelta(days=DEFAULT_LOOKBACK_DAYS)
         for lawn in self.lawns().values():
-            if last := self._last_pgr(lawn.id):
+            if lawn.track_pgr and (last := self._last_pgr(lawn.id)):
                 earliest = min(earliest, entry_date(last))
         earliest = max(earliest, today - timedelta(days=MAX_BACKFILL_DAYS))
 
@@ -528,9 +528,13 @@ class TurfCoordinator(DataUpdateCoordinator[SiteState]):
 
         state.gdd_today = daily_gdd(self._day_temp(self._today_record, base), base)
 
-        last = self._last_pgr(lawn.id)
+        # A lawn not tracking PGR keeps every PGR field at its default, so
+        # nothing is projected, due or fired for it.
+        last = self._last_pgr(lawn.id) if lawn.track_pgr else None
         state.last_pgr = last
-        if last and last.get("product_id") in products:
+        if not lawn.track_pgr:
+            state.pgr_product = None
+        elif last and last.get("product_id") in products:
             state.pgr_product = products[last["product_id"]]
         else:
             state.pgr_product = self.lawn_pgr_product(lawn)

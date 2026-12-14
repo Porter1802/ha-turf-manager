@@ -62,6 +62,26 @@ CONF_PGR_PRODUCT: Final = "pgr_product"
 # so lawns saved before this option existed keep tracking PGR.
 CONF_TRACK_PGR: Final = "track_pgr"
 DEFAULT_TRACK_PGR: Final = True
+# Entity keys (translation key; unique id is "<lawn id>_<key>") that exist only
+# while a lawn tracks PGR. GDD today and the mean temperatures are not here:
+# they are useful without PGR.
+PGR_ENTITY_KEYS: Final[dict[str, tuple[str, ...]]] = {
+    "sensor": (
+        "gdd_since_pgr",
+        "gdd_since_pgr_mean",
+        "gdd_since_pgr_minmax",
+        "gdd_since_pgr_fallback",
+        "gdd_since_pgr_fallback_minmax",
+        "pgr_progress",
+        "pgr_next_due",
+        "pgr_relative_growth",
+    ),
+    "binary_sensor": ("pgr_due",),
+    "date": ("last_pgr_application",),
+    "button": ("log_pgr_today",),
+    "number": ("gdd_target", "base_temperature"),
+    "select": ("pgr_product",),
+}
 
 GRASS_COOL: Final = "cool"
 GRASS_WARM: Final = "warm"
