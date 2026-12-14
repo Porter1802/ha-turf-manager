@@ -41,7 +41,9 @@ def _set_sensor(hass: HomeAssistant, value: str = "21.5") -> None:
     )
 
 
-async def _setup(hass: HomeAssistant, site: dict[str, Any] | None = None) -> MockConfigEntry:
+async def _setup(
+    hass: HomeAssistant, site: dict[str, Any] | None = None, lawn: dict[str, Any] | None = None
+) -> MockConfigEntry:
     _set_sensor(hass)
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -57,7 +59,12 @@ async def _setup(hass: HomeAssistant, site: dict[str, Any] | None = None) -> Moc
             ConfigSubentryData(
                 subentry_type="lawn",
                 title="Front lawn",
-                data={CONF_GRASS_TYPE: "warm", CONF_BASE_TEMP: 10.0, CONF_GDD_TARGET: 200.0},
+                data={
+                    CONF_GRASS_TYPE: "warm",
+                    CONF_BASE_TEMP: 10.0,
+                    CONF_GDD_TARGET: 200.0,
+                    **(lawn or {}),
+                },
                 unique_id=None,
             ),
             ConfigSubentryData(

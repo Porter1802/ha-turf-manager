@@ -28,11 +28,13 @@ from .const import (
     CONF_PRODUCT_TYPE,
     CONF_RATE,
     CONF_RATE_UNIT,
+    CONF_TRACK_PGR,
     CONF_ZONE_ENTITY,
     CONF_ZONE_LAWN,
     DEFAULT_BASE_TEMPS,
     DEFAULT_GDD_TARGET,
     DEFAULT_MIN_RUN,
+    DEFAULT_TRACK_PGR,
     GRASS_WARM,
     IRRIGATION_MANUAL,
     KIND_ACTIVITY,
@@ -56,6 +58,7 @@ class Lawn:
     area_m2: float | None
     gdd_target: float
     pgr_product_id: str | None
+    track_pgr: bool = DEFAULT_TRACK_PGR
 
     @classmethod
     def from_subentry(cls, subentry: ConfigSubentry) -> Lawn:
@@ -69,6 +72,7 @@ class Lawn:
             area_m2=data.get(CONF_AREA),
             gdd_target=float(data.get(CONF_GDD_TARGET, DEFAULT_GDD_TARGET)),
             pgr_product_id=data.get(CONF_PGR_PRODUCT) or None,
+            track_pgr=bool(data.get(CONF_TRACK_PGR, DEFAULT_TRACK_PGR)),
         )
 
 

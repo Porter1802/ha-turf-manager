@@ -58,6 +58,10 @@ CONF_BASE_TEMP: Final = "base_temperature"
 CONF_AREA: Final = "area"
 CONF_GDD_TARGET: Final = "gdd_target"
 CONF_PGR_PRODUCT: Final = "pgr_product"
+# Off: the lawn has no PGR entities, projection or due events. Absent means on,
+# so lawns saved before this option existed keep tracking PGR.
+CONF_TRACK_PGR: Final = "track_pgr"
+DEFAULT_TRACK_PGR: Final = True
 
 GRASS_COOL: Final = "cool"
 GRASS_WARM: Final = "warm"

@@ -59,6 +59,7 @@ from .const import (
     CONF_RATE_UNIT,
     CONF_SEASON_START_MONTH,
     CONF_TEMP_SENSOR,
+    CONF_TRACK_PGR,
     CONF_WEATHER_ENTITY,
     CONF_WIND_SENSOR,
     CONF_ZONE_ENTITY,
@@ -68,6 +69,7 @@ from .const import (
     DEFAULT_METHOD,
     DEFAULT_MIN_RUN,
     DEFAULT_SEASON_START_MONTH,
+    DEFAULT_TRACK_PGR,
     DOMAIN,
     GRASS_CUSTOM,
     GRASS_TYPES,
@@ -173,6 +175,9 @@ def _lawn_schema(values: dict[str, Any], *, with_name: bool = True) -> vol.Schem
             ),
             _opt(CONF_AREA, values): _number(1, 1_000_000, 1, "m²"),
             vol.Required(
+                CONF_TRACK_PGR, default=values.get(CONF_TRACK_PGR, DEFAULT_TRACK_PGR)
+            ): BooleanSelector(),
+            vol.Required(
                 CONF_GDD_TARGET, default=values.get(CONF_GDD_TARGET, DEFAULT_GDD_TARGET)
             ): _number(50, 1500, 5, "GDD"),
         }
@@ -202,6 +207,8 @@ def _lawn_data(user_input: dict[str, Any], previous: dict[str, Any] | None = Non
             CONF_GDD_TARGET: float(user_input[CONF_GDD_TARGET]),
         }
     )
+    if CONF_TRACK_PGR in user_input:
+        data[CONF_TRACK_PGR] = bool(user_input[CONF_TRACK_PGR])
     if user_input.get(CONF_AREA):
         data[CONF_AREA] = float(user_input[CONF_AREA])
     else:

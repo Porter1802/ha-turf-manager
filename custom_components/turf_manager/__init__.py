@@ -15,6 +15,8 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_GRASS_TYPE,
+    CONF_TRACK_PGR,
+    DEFAULT_TRACK_PGR,
     DOMAIN,
     LOGGER,
     PLATFORMS,
@@ -126,7 +128,7 @@ def _signature(entry: ConfigEntry) -> tuple[Any, ...]:
     """Settings that need a reload (entities/devices change) when edited."""
     lawns = tuple(
         sorted(
-            (sid, sub.title, sub.data.get(CONF_GRASS_TYPE))
+            (sid, sub.title, sub.data.get(CONF_GRASS_TYPE), sub.data.get(CONF_TRACK_PGR, DEFAULT_TRACK_PGR))
             for sid, sub in entry.subentries.items()
             if sub.subentry_type == SUBENTRY_LAWN
         )

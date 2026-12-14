@@ -34,11 +34,13 @@
           "name": "Lawn name",
           "grass_type": "Grass type",
           "area": "Area",
+          "track_pgr": "Track PGR (plant growth regulator)",
           "gdd_target": "PGR GDD target",
           "add_pgr_preset": "Add Primo Maxx (trinexapac-ethyl) to the product library"
         },
         "data_description": {
           "grass_type": "Warm season uses a 10 °C base (daily GDD = average temperature − 10). Cool season uses 0 °C.",
+          "track_pgr": "Off hides PGR timing for this lawn. Your logged applications are kept.",
           "gdd_target": "GDD between PGR applications. 200 is the usual starting point for trinexapac-ethyl."
         }
       },
@@ -93,10 +95,12 @@
             "name": "Lawn name",
             "grass_type": "Grass type",
             "area": "Area",
+            "track_pgr": "Track PGR (plant growth regulator)",
             "gdd_target": "PGR GDD target"
           },
           "data_description": {
             "grass_type": "Warm season uses a 10 °C base (daily GDD = average temperature − 10). Cool season uses 0 °C.",
+            "track_pgr": "Off hides PGR timing for this lawn. Your logged applications are kept.",
             "gdd_target": "GDD between PGR applications. 200 is the usual starting point."
           }
         },
@@ -106,11 +110,13 @@
             "name": "Lawn name",
             "grass_type": "Grass type",
             "area": "Area",
+            "track_pgr": "Track PGR (plant growth regulator)",
             "gdd_target": "PGR GDD target",
             "pgr_product": "PGR product"
           },
           "data_description": {
             "grass_type": "Changing grass type resets the base temperature to that type's default.",
+            "track_pgr": "Off hides PGR timing for this lawn. Your logged applications are kept.",
             "pgr_product": "Leave empty to use the first PGR in the product library."
           }
         },
