@@ -208,6 +208,8 @@ class SiteState:
     yesterday: dict[str, Any] | None
     lawns: dict[str, LawnState]
     forecast_days: int = 0
+    # Stock of each tracked product (fork feature F6), keyed by product id.
+    inventory: dict[str, Any] = field(default_factory=dict)
 
 
 # --- Log entry helpers ----------------------------------------------------

@@ -213,6 +213,18 @@
     },
     "log_watering": {
       "service": "mdi:watering-can"
+    },
+    "log_purchase": {
+      "service": "mdi:cart-plus"
+    },
+    "set_stock": {
+      "service": "mdi:clipboard-check"
+    },
+    "delete_inventory_record": {
+      "service": "mdi:delete"
+    },
+    "get_inventory": {
+      "service": "mdi:package-variant"
     }
   }
 }

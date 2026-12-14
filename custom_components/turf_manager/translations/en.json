@@ -879,6 +879,110 @@
           "description": "Anything worth remembering."
         }
       }
+    },
+    "log_purchase": {
+      "name": "Log purchase",
+      "description": "Records buying a product whose stock is tracked. Its stock goes up by the amount bought.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Site",
+          "description": "Only needed if you have more than one site."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Product name or id. The product needs a pack unit."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "How much was bought, in the product's pack unit. Give this or Packs."
+        },
+        "packs": {
+          "name": "Packs",
+          "description": "Number of packs bought (uses the product's pack size). Give this or Amount."
+        },
+        "price": {
+          "name": "Price",
+          "description": "What you paid in total, in your Home Assistant currency."
+        },
+        "supplier": {
+          "name": "Supplier",
+          "description": "Where you bought it."
+        },
+        "date": {
+          "name": "Date",
+          "description": "Date bought. Defaults to now."
+        },
+        "datetime": {
+          "name": "Date and time",
+          "description": "When it was bought."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Anything worth remembering."
+        }
+      }
+    },
+    "set_stock": {
+      "name": "Set stock (stock count)",
+      "description": "Records how much of a product is on the shelf. Stock is worked out from the latest count, plus purchases and minus applications after it.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Site",
+          "description": "Only needed if you have more than one site."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Product name or id. The product needs a pack unit."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "How much is left, in the product's pack unit."
+        },
+        "date": {
+          "name": "Date",
+          "description": "Date counted. Defaults to now."
+        },
+        "datetime": {
+          "name": "Date and time",
+          "description": "When it was counted."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Anything worth remembering."
+        }
+      }
+    },
+    "delete_inventory_record": {
+      "name": "Delete purchase or stock count",
+      "description": "Deletes a purchase or stock count.",
+      "fields": {
+        "record_id": {
+          "name": "Record id",
+          "description": "The purchase or stock count to delete (from Get inventory)."
+        }
+      }
+    },
+    "get_inventory": {
+      "name": "Get inventory",
+      "description": "Returns each tracked product's stock, the purchases and stock counts, and this season's spend.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Site",
+          "description": "Only needed if you have more than one site."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Limit to this product."
+        },
+        "start_date": {
+          "name": "Start date",
+          "description": "Earliest purchase or count date."
+        },
+        "end_date": {
+          "name": "End date",
+          "description": "Latest purchase or count date."
+        }
+      }
     }
   },
   "exceptions": {
@@ -929,6 +1033,18 @@
     },
     "zone_not_found": {
       "message": "There's no irrigation zone called {zone}. Available: {available}."
+    },
+    "product_not_tracked": {
+      "message": "{product} has no pack unit, so its stock isn't tracked. Set one under Settings → Devices & services → Turf Manager."
+    },
+    "pack_size_needed": {
+      "message": "{product} has no pack size. Enter the amount bought instead, or set a pack size on the product."
+    },
+    "amount_or_packs": {
+      "message": "Give an amount or a number of packs (one of them, not both)."
+    },
+    "record_not_found": {
+      "message": "No purchase or stock count with id {record_id}."
     }
   },
   "issues": {

@@ -27,6 +27,7 @@ from .const import (
     MOWER_TYPES,
     SUBENTRY_LAWN,
 )
+from .inventory import season_spend
 from .models import entry_summary
 from .units import HEIGHT_UNIT_IN, HEIGHT_UNIT_MM, RATE_UNITS, unit_to_mm
 
@@ -167,6 +168,36 @@ GET_HISTORY_SCHEMA = vol.Schema(
     }
 )
 EXPORT_SCHEMA = vol.Schema({vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string})
+LOG_PURCHASE_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        vol.Required("product"): cv.string,
+        vol.Optional("amount"): vol.All(vol.Coerce(float), vol.Range(min=0, min_included=False)),
+        vol.Optional("packs"): vol.All(vol.Coerce(float), vol.Range(min=0, min_included=False)),
+        vol.Optional("price"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("supplier"): cv.string,
+        vol.Optional("notes"): cv.string,
+        **_WHEN,
+    }
+)
+SET_STOCK_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        vol.Required("product"): cv.string,
+        vol.Required("amount"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("notes"): cv.string,
+        **_WHEN,
+    }
+)
+DELETE_RECORD_SCHEMA = vol.Schema({vol.Required("record_id"): cv.string})
+GET_INVENTORY_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        vol.Optional("product"): cv.string,
+        vol.Optional("start_date"): cv.date,
+        vol.Optional("end_date"): cv.date,
+    }
+)
 
 
 def _loaded_coordinators(hass: HomeAssistant) -> list[TurfCoordinator]:
@@ -243,6 +274,29 @@ def _product(coordinator: TurfCoordinator, name_or_id: str) -> Product:
             },
         )
     return product
+
+
+def _tracked_product(coordinator: TurfCoordinator, name_or_id: str) -> Product:
+    """A product whose stock is tracked, or a helpful error."""
+    product = _product(coordinator, name_or_id)
+    if not product.tracked:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="product_not_tracked",
+            translation_placeholders={"product": product.name},
+        )
+    return product
+
+
+def _record_owner(hass: HomeAssistant, record_id: str) -> TurfCoordinator:
+    for coordinator in _loaded_coordinators(hass):
+        if coordinator.has_record(record_id):
+            return coordinator
+    raise ServiceValidationError(
+        translation_domain=DOMAIN,
+        translation_key="record_not_found",
+        translation_placeholders={"record_id": record_id},
+    )
 
 
 def _when(data: dict[str, Any]) -> Any:
@@ -470,6 +524,73 @@ def async_setup_services(hass: HomeAssistant) -> None:
         await hass.async_add_executor_job(_write_csvs, folder, log_path, rows, temps_path, temps)
         return {"log": str(log_path), "temperatures": str(temps_path)}
 
+    async def log_purchase(call: ServiceCall) -> ServiceResponse:
+        coordinator = _site(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+        product = _tracked_product(coordinator, call.data["product"])
+        amount, packs = call.data.get("amount"), call.data.get("packs")
+        if (amount is None) == (packs is None):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="amount_or_packs")
+        if packs is not None and not product.pack_size:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="pack_size_needed",
+                translation_placeholders={"product": product.name},
+            )
+        record = await coordinator.async_log_purchase(
+            product,
+            amount=amount,
+            packs=packs,
+            price=call.data.get("price"),
+            supplier=call.data.get("supplier"),
+            when=_when(call.data),
+            notes=call.data.get("notes"),
+        )
+        return {"id": record["id"]}
+
+    async def set_stock(call: ServiceCall) -> ServiceResponse:
+        coordinator = _site(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+        product = _tracked_product(coordinator, call.data["product"])
+        record = await coordinator.async_set_stock(
+            product, call.data["amount"], when=_when(call.data), notes=call.data.get("notes")
+        )
+        return {"id": record["id"]}
+
+    async def delete_inventory_record(call: ServiceCall) -> None:
+        coordinator = _record_owner(hass, call.data["record_id"])
+        await coordinator.async_delete_record(call.data["record_id"])
+
+    async def get_inventory(call: ServiceCall) -> ServiceResponse:
+        coordinator = _site(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+        product_id = None
+        if name := call.data.get("product"):
+            product_id = _product(coordinator, name).id
+        stocks = coordinator.data.inventory if coordinator.data else {}
+        products = []
+        for product in coordinator.products().values():
+            if not product.tracked or (product_id and product.id != product_id):
+                continue
+            stock = stocks.get(product.id)
+            products.append(
+                {
+                    **(stock.as_dict() if stock else {"product_id": product.id, "unit": product.pack_unit}),
+                    "name": product.name,
+                    "product_type": product.product_type,
+                    "pack_size": product.pack_size,
+                    "low_stock": product.low_stock,
+                }
+            )
+        records = coordinator.inventory_records(
+            product_id, call.data.get("start_date"), call.data.get("end_date")
+        )
+        return {
+            "products": products,
+            "records": records,
+            "spend_season": season_spend(
+                coordinator.store.inventory, coordinator.season_start(dt_util.now().date())
+            ),
+            "currency": hass.config.currency,
+        }
+
     def register(name: str, handler, schema: vol.Schema, response: SupportsResponse) -> None:
         hass.services.async_register(DOMAIN, name, handler, schema=schema, supports_response=response)
 
@@ -487,6 +608,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
     register("mix_remove", mix_remove, MIX_REMOVE_SCHEMA, SupportsResponse.NONE)
     register("mix_clear", mix_clear, MIX_CLEAR_SCHEMA, SupportsResponse.NONE)
     register("log_watering", log_watering, LOG_WATERING_SCHEMA, SupportsResponse.OPTIONAL)
+    register("log_purchase", log_purchase, LOG_PURCHASE_SCHEMA, SupportsResponse.OPTIONAL)
+    register("set_stock", set_stock, SET_STOCK_SCHEMA, SupportsResponse.OPTIONAL)
+    register("delete_inventory_record", delete_inventory_record, DELETE_RECORD_SCHEMA, SupportsResponse.NONE)
+    register("get_inventory", get_inventory, GET_INVENTORY_SCHEMA, SupportsResponse.ONLY)
 
 
 _LOG_COLUMNS = [

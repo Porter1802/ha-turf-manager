@@ -440,3 +440,103 @@ log_watering:
       selector:
         text:
           multiline: true
+
+log_purchase:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: turf_manager
+    product:
+      required: true
+      example: "Lawnhub Threeway"
+      selector:
+        text:
+    amount:
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: any
+          mode: box
+    packs:
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: any
+          mode: box
+    price:
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: any
+          mode: box
+    supplier:
+      selector:
+        text:
+    date:
+      selector:
+        date:
+    datetime:
+      selector:
+        datetime:
+    notes:
+      selector:
+        text:
+          multiline: true
+
+set_stock:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: turf_manager
+    product:
+      required: true
+      example: "Lawnhub Threeway"
+      selector:
+        text:
+    amount:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: any
+          mode: box
+    date:
+      selector:
+        date:
+    datetime:
+      selector:
+        datetime:
+    notes:
+      selector:
+        text:
+          multiline: true
+
+delete_inventory_record:
+  fields:
+    record_id:
+      required: true
+      selector:
+        text:
+
+get_inventory:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: turf_manager
+    product:
+      example: "Lawnhub Threeway"
+      selector:
+        text:
+    start_date:
+      selector:
+        date:
+    end_date:
+      selector:
+        date:
