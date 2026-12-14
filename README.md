@@ -158,7 +158,7 @@ You get a tab for each lawn, plus **History** and **Settings** tabs.
 
 **Each lawn's tab** has three columns:
 
-- **Plant growth regulator:** a progress gauge beside GDD since application, the projected due date and today's GDD. Below them are a date picker for the last application and an **Applied today** button. A notice appears if any days since the application have no temperature data.
+- **Plant growth regulator** (only for lawns with **Track PGR** on): a progress gauge beside GDD since application, the projected due date and today's GDD. Below them are a date picker for the last application and an **Applied today** button. A notice appears if any days since the application have no temperature data.
 - **Mowing and products:** mower type and cut height with a **Log** button, then product and rate with a **Log** button. Each form starts with a **Date**: today unless you pick an earlier day to catch up. Above each are when you last did it and, for products, nitrogen this season. For a mix, pick each product and rate and press **Add**; an "In this mix" card lists them (remove one with ✕, or **Clear**), and **Log** records them together.
 - **Renovation, irrigation and weather:** when you last scarified, cored and top dressed and an activity picker with a **Log** button; then last watered, the 7-day watering total, a toggle per sprinkler zone and a form to log watering by hand; then the daily mean temperatures and your forecast.
 
