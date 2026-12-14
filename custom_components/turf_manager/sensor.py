@@ -29,7 +29,7 @@ from homeassistant.util import dt as dt_util
 from . import TurfConfigEntry
 from .const import ACTIVITIES_ENABLED_BY_DEFAULT, ACTIVITY_TYPES, DOMAIN, SUBENTRY_LAWN
 from .coordinator import COMPARISONS, TurfCoordinator
-from .entity import TurfLawnEntity
+from .entity import TurfLawnEntity, without_untracked_pgr
 from .models import IrrigationZone, Lawn, LawnState, entry_start
 from .units import HEIGHT_UNIT_IN
 
@@ -328,10 +328,13 @@ async def async_setup_entry(
             continue
         async_add_entities(
             [
-                *(
-                    LawnSensor(coordinator, subentry_id, description)
-                    for description in LAWN_SENSORS
-                    if coordinator.source.fallback or not description.requires_fallback
+                *without_untracked_pgr(
+                    "sensor",
+                    (
+                        LawnSensor(coordinator, subentry_id, description)
+                        for description in LAWN_SENSORS
+                        if coordinator.source.fallback or not description.requires_fallback
+                    ),
                 ),
                 MixSensor(coordinator, subentry_id),
                 *(

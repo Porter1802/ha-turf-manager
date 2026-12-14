@@ -10,7 +10,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import TurfConfigEntry
 from .const import CONF_RATE, DOMAIN, SUBENTRY_LAWN
 from .coordinator import TurfCoordinator
-from .entity import TurfLawnEntity
+from .entity import TurfLawnEntity, without_untracked_pgr
 from .models import Product
 
 
@@ -24,7 +24,7 @@ async def async_setup_entry(
         if subentry.subentry_type != SUBENTRY_LAWN:
             continue
         async_add_entities(
-            [
+            without_untracked_pgr("button", [
                 LogButton(coordinator, subentry_id, "log_pgr_today"),
                 LogButton(coordinator, subentry_id, "log_mow"),
                 LogButton(coordinator, subentry_id, "log_application"),
@@ -33,7 +33,7 @@ async def async_setup_entry(
                 LogButton(coordinator, subentry_id, "clear_mix"),
                 LogButton(coordinator, subentry_id, "log_activity"),
                 LogButton(coordinator, subentry_id, "log_watering"),
-            ],
+            ]),
             config_subentry_id=subentry_id,
         )
 

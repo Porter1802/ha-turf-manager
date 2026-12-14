@@ -17,7 +17,7 @@ from .const import (
     SUBENTRY_LAWN,
 )
 from .coordinator import TurfCoordinator
-from .entity import TurfLawnEntity
+from .entity import TurfLawnEntity, without_untracked_pgr
 
 
 async def async_setup_entry(
@@ -30,13 +30,13 @@ async def async_setup_entry(
         if subentry.subentry_type != SUBENTRY_LAWN:
             continue
         async_add_entities(
-            [
+            without_untracked_pgr("select", [
                 PgrProductSelect(coordinator, subentry_id),
                 ProductSelect(coordinator, subentry_id),
                 StagedOptionSelect(coordinator, subentry_id, "mower_type", MOWER_TYPES),
                 StagedOptionSelect(coordinator, subentry_id, "activity", ACTIVITY_TYPES),
                 WateringZoneSelect(coordinator, subentry_id),
-            ],
+            ]),
             config_subentry_id=subentry_id,
         )
 

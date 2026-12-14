@@ -60,6 +60,8 @@ Turf Manager is new. Please [report problems](https://github.com/macmanluke/ha-t
 
 **First lawn.** Name, grass type, area, and GDD target. You can add the Primo Maxx preset to the product library at the same time.
 
+**Not using PGR?** Untick **Track PGR** on the lawn (when you add it, or later with **Edit lawn**). The lawn then has no PGR entities, no projected PGR date on its calendar and no PGR cards on the dashboard. Mowing, products, irrigation, GDD today and the daily temperatures stay. Anything you've logged is kept, PGR applications included. Tick it again and the PGR count picks up from your last PGR application.
+
 **More lawns and products.** On the integration page, use **Add lawn** and **Add product**. Product presets fill in the PGR GDD interval and growth model. They deliberately leave the rate blank: use the label rate for your turf and region.
 
 > **The temperature sensor needs `state_class: measurement`.** That makes Home Assistant keep long-term statistics, which are kept forever. Turf Manager can then backfill GDD for an application you enter weeks later. Ecowitt and BOM sensors have it already. If yours doesn't, a repair notice explains the fix.
@@ -67,6 +69,8 @@ Turf Manager is new. Please [report problems](https://github.com/macmanluke/ha-t
 ## What you get per lawn
 
 Each lawn is a device. Home Assistant builds entity ids from the lawn's area and name, so `<lawn>` below might be, for example, `backyard_front_lawn`. The bundled dashboard finds them for you.
+
+The PGR rows (everything named `pgr`, plus `number.<lawn>_base_temperature` and the GDD comparisons) exist only while the lawn has **Track PGR** on.
 
 | Entity | What it's for |
 |---|---|
@@ -154,7 +158,7 @@ You get a tab for each lawn, plus **History** and **Settings** tabs.
 
 **Each lawn's tab** has three columns:
 
-- **Plant growth regulator:** a progress gauge beside GDD since application, the projected due date and today's GDD. Below them are a date picker for the last application and an **Applied today** button. A notice appears if any days since the application have no temperature data.
+- **Plant growth regulator** (only for lawns with **Track PGR** on): a progress gauge beside GDD since application, the projected due date and today's GDD. Below them are a date picker for the last application and an **Applied today** button. A notice appears if any days since the application have no temperature data.
 - **Mowing and products:** mower type and cut height with a **Log** button, then product and rate with a **Log** button. Each form starts with a **Date**: today unless you pick an earlier day to catch up. Above each are when you last did it and, for products, nitrogen this season. For a mix, pick each product and rate and press **Add**; an "In this mix" card lists them (remove one with ✕, or **Clear**), and **Log** records them together.
 - **Renovation, irrigation and weather:** when you last scarified, cored and top dressed and an activity picker with a **Log** button; then last watered, the 7-day watering total, a toggle per sprinkler zone and a form to log watering by hand; then the daily mean temperatures and your forecast.
 

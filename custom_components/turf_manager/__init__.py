@@ -15,8 +15,11 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_GRASS_TYPE,
+    CONF_TRACK_PGR,
+    DEFAULT_TRACK_PGR,
     DOMAIN,
     LOGGER,
+    PGR_ENTITY_KEYS,
     PLATFORMS,
     SUBENTRY_LAWN,
     SUBENTRY_ZONE,
@@ -82,6 +85,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TurfConfigEntry) -> bool
     entry.runtime_data = TurfRuntimeData(coordinator, store, _signature(entry))
     coordinator.async_start()
     _async_remove_site_device(hass, entry)
+    _async_remove_untracked_pgr_entities(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
@@ -122,11 +126,28 @@ def _async_remove_site_device(hass: HomeAssistant, entry: ConfigEntry) -> None:
             entities.async_remove(entity_id)
 
 
+@callback
+def _async_remove_untracked_pgr_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove the PGR entities of lawns that don't track PGR.
+
+    The platforms no longer create them, so without this they would stay in
+    the registry and show as unavailable. Turning PGR back on recreates them.
+    """
+    entities = er.async_get(hass)
+    for sid, sub in entry.subentries.items():
+        if sub.subentry_type != SUBENTRY_LAWN or sub.data.get(CONF_TRACK_PGR, DEFAULT_TRACK_PGR):
+            continue
+        for platform, keys in PGR_ENTITY_KEYS.items():
+            for key in keys:
+                if entity_id := entities.async_get_entity_id(platform, DOMAIN, f"{sid}_{key}"):
+                    entities.async_remove(entity_id)
+
+
 def _signature(entry: ConfigEntry) -> tuple[Any, ...]:
     """Settings that need a reload (entities/devices change) when edited."""
     lawns = tuple(
         sorted(
-            (sid, sub.title, sub.data.get(CONF_GRASS_TYPE))
+            (sid, sub.title, sub.data.get(CONF_GRASS_TYPE), sub.data.get(CONF_TRACK_PGR, DEFAULT_TRACK_PGR))
             for sid, sub in entry.subentries.items()
             if sub.subentry_type == SUBENTRY_LAWN
         )

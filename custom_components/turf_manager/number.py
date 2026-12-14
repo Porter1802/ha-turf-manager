@@ -20,7 +20,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import TurfConfigEntry
 from .const import CONF_BASE_TEMP, CONF_GDD_TARGET, SUBENTRY_LAWN
 from .coordinator import TurfCoordinator
-from .entity import TurfLawnEntity
+from .entity import TurfLawnEntity, without_untracked_pgr
 from .units import HEIGHT_UNIT_IN, mm_to_unit, rate_step, unit_to_mm
 
 DEFAULT_CUT_HEIGHT_MM = 25.0
@@ -37,7 +37,7 @@ async def async_setup_entry(
         if subentry.subentry_type != SUBENTRY_LAWN:
             continue
         async_add_entities(
-            [
+            without_untracked_pgr("number", [
                 LawnSettingNumber(
                     coordinator, subentry_id, "gdd_target", CONF_GDD_TARGET, 50, 1500, 5, "GDD"
                 ),
@@ -55,7 +55,7 @@ async def async_setup_entry(
                 CutHeightNumber(coordinator, subentry_id),
                 ApplicationRateNumber(coordinator, subentry_id),
                 WateringMinutesNumber(coordinator, subentry_id),
-            ],
+            ]),
             config_subentry_id=subentry_id,
         )
 

@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import TurfConfigEntry
 from .const import SUBENTRY_LAWN
 from .coordinator import TurfCoordinator
-from .entity import TurfLawnEntity
+from .entity import TurfLawnEntity, without_untracked_pgr
 from .models import entry_date
 
 
@@ -24,7 +24,10 @@ async def async_setup_entry(
     for subentry_id, subentry in entry.subentries.items():
         if subentry.subentry_type == SUBENTRY_LAWN:
             async_add_entities(
-                [LastPgrApplicationDate(coordinator, subentry_id), LogDate(coordinator, subentry_id)],
+                without_untracked_pgr(
+                    "date",
+                    [LastPgrApplicationDate(coordinator, subentry_id), LogDate(coordinator, subentry_id)],
+                ),
                 config_subentry_id=subentry_id,
             )
 

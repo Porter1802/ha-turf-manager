@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, GRASS_COOL, GRASS_WARM
+from .const import DOMAIN, GRASS_COOL, GRASS_WARM, PGR_ENTITY_KEYS
 from .coordinator import TurfCoordinator
 from .models import Lawn, LawnState
 
 _GRASS_MODEL = {GRASS_COOL: "Cool-season lawn", GRASS_WARM: "Warm-season lawn"}
+
+
+def without_untracked_pgr[E: TurfLawnEntity](platform: str, entities: Iterable[E]) -> list[E]:
+    """Drop the PGR entities of lawns that don't track PGR."""
+    pgr_keys = PGR_ENTITY_KEYS.get(platform, ())
+    return [e for e in entities if e.lawn.track_pgr or e.translation_key not in pgr_keys]
 
 
 class TurfLawnEntity(CoordinatorEntity[TurfCoordinator]):

@@ -114,7 +114,13 @@ function missingDataNotice(entity) {
   };
 }
 
+/** A lawn not tracking PGR has none of its PGR entities. */
+function tracksPgr(e) {
+  return Boolean(e["sensor:gdd_since_pgr"]);
+}
+
 function pgrSection(e) {
+  if (!tracksPgr(e)) return null;
   const progress = e["sensor:pgr_progress"];
   // Progress is unknown until a PGR application is recorded; a gauge can't show
   // that ("non-numeric entity"), so a prompt takes its place until then.
@@ -217,6 +223,8 @@ function weatherCards(hass, e) {
   const cards = [
     tile(todaySensor, "Mean today"),
     tile(e["sensor:mean_temperature_yesterday"], "Mean yesterday"),
+    // Without the PGR section, GDD today sits here beside the temperatures.
+    tracksPgr(e) ? null : tile(e["sensor:gdd_today"], "GDD today"),
     weatherEntity && weatherEntity in hass.states
       ? {
           type: "weather-forecast",
@@ -417,8 +425,9 @@ function emptyView() {
 /** Build the dashboard config. Exported so it can be tested outside a browser. */
 function generateDashboard(config, hass) {
   const byDevice = entitiesByDevice(hass);
+  // Every Turf Manager device is a lawn. Don't key on one sensor: lawns not
+  // tracking PGR have no GDD sensor, and any sensor can be hidden.
   const lawns = Object.keys(byDevice)
-    .filter((id) => byDevice[id]["sensor:gdd_since_pgr"])
     .map((id) => ({ id, name: deviceName(hass, id, "Lawn"), entities: byDevice[id] }))
     .sort((a, b) => a.name.localeCompare(b.name));
 

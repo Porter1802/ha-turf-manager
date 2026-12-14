@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import TurfConfigEntry
 from .const import SUBENTRY_LAWN
 from .coordinator import TurfCoordinator
-from .entity import TurfLawnEntity
+from .entity import TurfLawnEntity, without_untracked_pgr
 
 
 async def async_setup_entry(
@@ -23,7 +23,8 @@ async def async_setup_entry(
     for subentry_id, subentry in entry.subentries.items():
         if subentry.subentry_type == SUBENTRY_LAWN:
             async_add_entities(
-                [PgrDueBinarySensor(coordinator, subentry_id)], config_subentry_id=subentry_id
+                without_untracked_pgr("binary_sensor", [PgrDueBinarySensor(coordinator, subentry_id)]),
+                config_subentry_id=subentry_id,
             )
 
 
