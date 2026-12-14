@@ -157,6 +157,9 @@
             "p_percent": "Phosphorus (P)",
             "k_percent": "Potassium (K)",
             "density": "Density (liquids)",
+            "pack_size": "Pack size",
+            "pack_unit": "Pack unit",
+            "low_stock": "Low stock level",
             "gdd_interval": "PGR GDD interval",
             "pgr_model": "PGR growth model",
             "moa_group": "Mode of action group",
@@ -165,6 +168,9 @@
           "data_description": {
             "n_percent": "Percent by weight, from the label analysis. Used for the seasonal nitrogen total.",
             "density": "Used to convert liquid rates to weight for nutrient totals. Defaults to 1.0.",
+            "pack_size": "How much one pack holds, in the pack unit (e.g. 2 for a 2 L bottle). Lets you log a purchase as a number of packs.",
+            "pack_unit": "Track this product's stock in this unit. Leave at None to not track stock.",
+            "low_stock": "Flag the product as low when stock is at or below this, in the pack unit.",
             "gdd_interval": "PGRs only. Choosing this product for a lawn sets its GDD target to this.",
             "pgr_model": "PGRs only. Enables the relative growth sensor (UNL model).",
             "moa_group": "Herbicide or fungicide group (e.g. HRAC 'B'), so you can rotate modes of action."
@@ -172,7 +178,8 @@
         }
       },
       "error": {
-        "name_exists": "A product with this name already exists."
+        "name_exists": "A product with this name already exists.",
+        "density_needed": "This pack unit measures a different thing from the rate unit. Enter the product's density to convert between them."
       },
       "abort": {
         "reconfigure_successful": "Product updated."
@@ -287,6 +294,15 @@
         "trinexapac": "Trinexapac-ethyl",
         "paclobutrazol": "Paclobutrazol",
         "prohexadione": "Prohexadione-calcium"
+      }
+    },
+    "pack_unit": {
+      "options": {
+        "none": "None (don't track stock)",
+        "g": "Grams (g)",
+        "kg": "Kilograms (kg)",
+        "mL": "Millilitres (mL)",
+        "L": "Litres (L)"
       }
     },
     "mower_type": {
