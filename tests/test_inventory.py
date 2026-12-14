@@ -73,6 +73,27 @@ async def test_pack_unit_defaults_to_none(hass: HomeAssistant) -> None:
     assert "pack_unit" not in entry.subentries[sid].data
 
 
+async def test_store_without_inventory_key_loads(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
+    from custom_components.turf_manager.store import TurfStore
+
+    hass_storage["turf_manager.old"] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": "turf_manager.old",
+        "data": {"temps": {}, "entries": [], "running": {}},
+    }
+    store = TurfStore(hass, "old")
+    await store.async_load()
+    assert store.inventory == []
+    store.add_record({"id": "r1", "type": "count", "start": "2026-10-01T10:00:00+00:00"})
+    assert store.get_record("r1")["type"] == "count"
+    await store.async_save()
+    assert set(hass_storage["turf_manager.old"]["data"]) == {"temps", "entries", "running", "inventory"}
+    assert store.delete_record("r1")["id"] == "r1"
+    assert store.delete_record("r1") is None
+    assert store.inventory == []
+
+
 async def test_cross_family_pack_unit_needs_density(hass: HomeAssistant) -> None:
     entry = await _setup(hass)
     granular = {
