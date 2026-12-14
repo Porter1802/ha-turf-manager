@@ -115,6 +115,8 @@ function missingDataNotice(entity) {
 }
 
 function pgrSection(e) {
+  // A lawn not tracking PGR has none of these entities: no section.
+  if (!e["sensor:gdd_since_pgr"]) return null;
   const progress = e["sensor:pgr_progress"];
   // Progress is unknown until a PGR application is recorded; a gauge can't show
   // that ("non-numeric entity"), so a prompt takes its place until then.
@@ -417,8 +419,9 @@ function emptyView() {
 /** Build the dashboard config. Exported so it can be tested outside a browser. */
 function generateDashboard(config, hass) {
   const byDevice = entitiesByDevice(hass);
+  // Every Turf Manager device is a lawn. Don't key on one sensor: lawns not
+  // tracking PGR have no GDD sensor, and any sensor can be hidden.
   const lawns = Object.keys(byDevice)
-    .filter((id) => byDevice[id]["sensor:gdd_since_pgr"])
     .map((id) => ({ id, name: deviceName(hass, id, "Lawn"), entities: byDevice[id] }))
     .sort((a, b) => a.name.localeCompare(b.name));
 

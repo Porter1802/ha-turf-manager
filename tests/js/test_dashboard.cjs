@@ -9,10 +9,18 @@ const { generateDashboard } = require(
   path.join(__dirname, "../../custom_components/turf_manager/frontend/turf-manager.js"),
 );
 
-function mockHass({ lawns = ["front", "back"] } = {}) {
+// Entity keys a lawn has only while it tracks PGR (PGR_ENTITY_KEYS in const.py).
+const PGR_KEYS = new Set([
+  "gdd_since_pgr", "gdd_since_pgr_mean", "gdd_since_pgr_minmax", "gdd_since_pgr_fallback",
+  "gdd_since_pgr_fallback_minmax", "pgr_progress", "pgr_next_due", "pgr_relative_growth",
+  "pgr_due", "last_pgr_application", "log_pgr_today", "gdd_target", "base_temperature", "pgr_product",
+]);
+
+function mockHass({ lawns = ["front", "back"], pgrOff = [] } = {}) {
   const entities = {};
   const states = {};
   const add = (entityId, deviceId, key, { enabled = true, attributes = {} } = {}) => {
+    if (pgrOff.includes(deviceId) && PGR_KEYS.has(key)) return;
     entities[entityId] = { entity_id: entityId, device_id: deviceId, platform: "turf_manager", translation_key: key };
     if (enabled) states[entityId] = { entity_id: entityId, state: "1", attributes };
   };
@@ -283,5 +291,35 @@ assert.deepEqual(
   generateDashboard({}, twins).views.map((v) => v.path),
   ["front-lawn", "history", "history-2", "settings"],
 );
+
+// A lawn not tracking PGR still gets its tab, without the PGR section.
+const off = generateDashboard({}, mockHass({ lawns: ["front"], pgrOff: ["front"] }));
+assert.deepEqual(off.views.map((v) => v.title), ["Front lawn", "History", "Settings"], "pgr off lawn still gets a tab");
+assert.deepEqual(headingsOf(off.views[0]), ["Mowing", "Renovation"]);
+assert.ok(!JSON.stringify(off.views[0]).includes("pgr"), "no PGR entity on the tab");
+// Settings: nothing PGR for it (no target, base temperature, product or comparison).
+const offSettings = JSON.stringify(off.views[2]);
+for (const name of ["GDD target", "Base temperature", "PGR product", "GDD since last PGR, compared"]) {
+  assert.ok(!offSettings.includes(name), `pgr off settings: ${name}`);
+}
+// History: no GDD graph when no lawn tracks PGR.
+assert.deepEqual(headingsOf(off.views[1]), ["Log", "Calendar"], "all lawns off");
+
+// Hiding the diagnostic log sensor doesn't lose the lawn's tab.
+const hiddenLog = mockHass({ lawns: ["front"], pgrOff: ["front"] });
+hiddenLog.entities["sensor.lawn_front_log_entries"].hidden = true;
+assert.equal(generateDashboard({}, hiddenLog).views[0].title, "Front lawn", "hidden log sensor");
+
+// Mixed: front tracks PGR, back doesn't.
+const mixed = generateDashboard({}, mockHass({ pgrOff: ["back"] }));
+assert.deepEqual(mixed.views.map((v) => v.title), ["Back yard", "Front lawn", "History", "Settings"], "mixed lawns");
+assert.deepEqual(headingsOf(mixed.views[0]), ["Mowing", "Renovation"]);
+assert.deepEqual(headingsOf(mixed.views[1]), ["Plant growth regulator", "Mowing", "Renovation"]);
+assert.deepEqual(
+  cardsOf(mixed.views[2]).find((c) => c.type === "history-graph").entities.map((g) => g.entity),
+  ["sensor.lawn_front_gdd_since_pgr"],
+);
+assert.deepEqual(headingsOf(mixed.views[3]), ["Front lawn", "Lawns and products"]);
+assert.ok(JSON.stringify(mixed.views[3]).includes("number.lawn_front_gdd_target"));
 
 console.log("dashboard strategy: all checks passed");
