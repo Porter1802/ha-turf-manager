@@ -297,6 +297,9 @@ const off = generateDashboard({}, mockHass({ lawns: ["front"], pgrOff: ["front"]
 assert.deepEqual(off.views.map((v) => v.title), ["Front lawn", "History", "Settings"], "pgr off lawn still gets a tab");
 assert.deepEqual(headingsOf(off.views[0]), ["Mowing", "Renovation"]);
 assert.ok(!JSON.stringify(off.views[0]).includes("pgr"), "no PGR entity on the tab");
+// GDD today is useful without PGR: it moves beside the daily temperatures.
+const gddTodayCount = (view) => JSON.stringify(view).split('"sensor.lawn_front_gdd_today"').length - 1;
+assert.equal(gddTodayCount(off.views[0]), 1, "pgr off lawn keeps GDD today");
 // Settings: nothing PGR for it (no target, base temperature, product or comparison).
 const offSettings = JSON.stringify(off.views[2]);
 for (const name of ["GDD target", "Base temperature", "PGR product", "GDD since last PGR, compared"]) {
@@ -315,6 +318,7 @@ const mixed = generateDashboard({}, mockHass({ pgrOff: ["back"] }));
 assert.deepEqual(mixed.views.map((v) => v.title), ["Back yard", "Front lawn", "History", "Settings"], "mixed lawns");
 assert.deepEqual(headingsOf(mixed.views[0]), ["Mowing", "Renovation"]);
 assert.deepEqual(headingsOf(mixed.views[1]), ["Plant growth regulator", "Mowing", "Renovation"]);
+assert.equal(gddTodayCount(mixed.views[1]), 1, "pgr on lawn shows GDD today once");
 assert.deepEqual(
   cardsOf(mixed.views[2]).find((c) => c.type === "history-graph").entities.map((g) => g.entity),
   ["sensor.lawn_front_gdd_since_pgr"],

@@ -114,9 +114,13 @@ function missingDataNotice(entity) {
   };
 }
 
+/** A lawn not tracking PGR has none of its PGR entities. */
+function tracksPgr(e) {
+  return Boolean(e["sensor:gdd_since_pgr"]);
+}
+
 function pgrSection(e) {
-  // A lawn not tracking PGR has none of these entities: no section.
-  if (!e["sensor:gdd_since_pgr"]) return null;
+  if (!tracksPgr(e)) return null;
   const progress = e["sensor:pgr_progress"];
   // Progress is unknown until a PGR application is recorded; a gauge can't show
   // that ("non-numeric entity"), so a prompt takes its place until then.
@@ -219,6 +223,8 @@ function weatherCards(hass, e) {
   const cards = [
     tile(todaySensor, "Mean today"),
     tile(e["sensor:mean_temperature_yesterday"], "Mean yesterday"),
+    // Without the PGR section, GDD today sits here beside the temperatures.
+    tracksPgr(e) ? null : tile(e["sensor:gdd_today"], "GDD today"),
     weatherEntity && weatherEntity in hass.states
       ? {
           type: "weather-forecast",

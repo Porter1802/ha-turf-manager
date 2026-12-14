@@ -197,6 +197,27 @@ async def test_switch_off_then_on_restores_pgr(recorder_mock: Any, hass: HomeAss
     assert state.attributes["days_since_application"] == 10
 
 
+async def test_switch_off_then_on_keeps_entity_customisations(
+    recorder_mock: Any, hass: HomeAssistant
+) -> None:
+    """A renamed PGR entity comes back under the user's id and name, so automations keep working."""
+    entry = await _setup(hass)
+    sid = _lawn_id(entry)
+    registry = er.async_get(hass)
+    registry.async_update_entity(
+        f"sensor.{LAWN}_gdd_since_pgr", new_entity_id="sensor.my_gdd", name="My GDD"
+    )
+    await hass.async_block_till_done()
+
+    await _set_track_pgr(hass, entry, False)
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{sid}_gdd_since_pgr") is None
+    await _set_track_pgr(hass, entry, True)
+
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{sid}_gdd_since_pgr") == "sensor.my_gdd"
+    assert registry.async_get("sensor.my_gdd").name == "My GDD"
+    assert hass.states.get("sensor.my_gdd") is not None
+
+
 async def test_pgr_off_calendar_has_no_projection(recorder_mock: Any, hass: HomeAssistant) -> None:
     _register_forecast(hass)
     entry = await _setup(hass, {CONF_WEATHER_ENTITY: "weather.home"})
