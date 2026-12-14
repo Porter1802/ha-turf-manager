@@ -60,6 +60,8 @@ Turf Manager is new. Please [report problems](https://github.com/macmanluke/ha-t
 
 **First lawn.** Name, grass type, area, and GDD target. You can add the Primo Maxx preset to the product library at the same time.
 
+**Not using PGR?** Untick **Track PGR** on the lawn (when you add it, or later with **Edit lawn**). The lawn then has no PGR entities, no projected PGR date on its calendar and no PGR cards on the dashboard. Mowing, products, irrigation, GDD today and the daily temperatures stay. Anything you've logged is kept, PGR applications included. Tick it again and the PGR count picks up from your last PGR application.
+
 **More lawns and products.** On the integration page, use **Add lawn** and **Add product**. Product presets fill in the PGR GDD interval and growth model. They deliberately leave the rate blank: use the label rate for your turf and region.
 
 > **The temperature sensor needs `state_class: measurement`.** That makes Home Assistant keep long-term statistics, which are kept forever. Turf Manager can then backfill GDD for an application you enter weeks later. Ecowitt and BOM sensors have it already. If yours doesn't, a repair notice explains the fix.
@@ -67,6 +69,8 @@ Turf Manager is new. Please [report problems](https://github.com/macmanluke/ha-t
 ## What you get per lawn
 
 Each lawn is a device. Home Assistant builds entity ids from the lawn's area and name, so `<lawn>` below might be, for example, `backyard_front_lawn`. The bundled dashboard finds them for you.
+
+The PGR rows (everything named `pgr`, plus `number.<lawn>_base_temperature` and the GDD comparisons) exist only while the lawn has **Track PGR** on.
 
 | Entity | What it's for |
 |---|---|
