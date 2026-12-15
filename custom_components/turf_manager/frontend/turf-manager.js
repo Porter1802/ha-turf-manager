@@ -542,6 +542,15 @@ function formatAmount(value, unit) {
   return `${Number(value).toLocaleString(undefined, { maximumFractionDigits: 3 })} ${unit || ""}`.trim();
 }
 
+// Today as YYYY-MM-DD in this browser's time zone. The inventory forms send no
+// date for today, so the record is timed "now" instead of starting at midnight
+// (which would put it before sprays logged earlier the same day).
+function localToday() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 function formatMoney(value, currency, locale) {
   try {
     return new Intl.NumberFormat(locale, { style: "currency", currency: currency || "AUD" }).format(value);
@@ -1120,7 +1129,7 @@ class TurfManagerInventoryCard extends (globalThis.HTMLElement || class {}) {
     const supplier = this._value("purchase-supplier");
     if (supplier) data.supplier = supplier;
     const date = this._value("purchase-date");
-    if (date) data.date = date;
+    if (date && date !== localToday()) data.date = date;
     this._submit("log_purchase", data, ["purchase-packs", "purchase-amount", "purchase-price", "purchase-supplier", "purchase-date"]);
   }
 
@@ -1133,7 +1142,7 @@ class TurfManagerInventoryCard extends (globalThis.HTMLElement || class {}) {
     }
     const data = { product: this._value("count-product"), amount: Number(amount) };
     const date = this._value("count-date");
-    if (date) data.date = date;
+    if (date && date !== localToday()) data.date = date;
     this._submit("set_stock", data, ["count-amount", "count-date"]);
   }
 
@@ -1229,6 +1238,7 @@ class TurfManagerInventoryCard extends (globalThis.HTMLElement || class {}) {
         .slice()
         .reverse();
       const currency = this._data.currency;
+      const today = localToday();
       body =
         `<table><tbody>${products.map((p) => this._productRow(p)).join("")}</tbody></table>` +
         (products.length
@@ -1238,12 +1248,12 @@ class TurfManagerInventoryCard extends (globalThis.HTMLElement || class {}) {
             `<input name="purchase-amount" type="number" min="0" step="any" placeholder="or amount" aria-label="Amount">` +
             `<input name="purchase-price" type="number" min="0" step="any" placeholder="Price" aria-label="Price">` +
             `<input name="purchase-supplier" type="text" placeholder="Supplier" aria-label="Supplier">` +
-            `<input name="purchase-date" type="date" aria-label="Date">` +
+            `<input name="purchase-date" type="date" max="${today}" aria-label="Date">` +
             `<button class="go" data-action="purchase">Log purchase</button></form>` +
             `<h3>Stock count</h3><form>` +
             `<select name="count-product" aria-label="Product">${options}</select>` +
             `<input name="count-amount" type="number" min="0" step="any" placeholder="Amount left" aria-label="Amount left">` +
-            `<input name="count-date" type="date" aria-label="Date">` +
+            `<input name="count-date" type="date" max="${today}" aria-label="Date">` +
             `<button class="go" data-action="count">Save count</button></form>`
           : "") +
         `<h3>Purchases</h3>` +

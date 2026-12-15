@@ -174,6 +174,34 @@ async function main() {
     product: "ba", amount: 450,
   });
 
+  // Today's date means "now": it isn't sent, so the record is timed, not
+  // stamped at midnight before same-day sprays. Earlier dates are sent.
+  const pad = (n) => String(n).padStart(2, "0");
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  set("count-product", "ba");
+  set("count-amount", "400");
+  set("count-date", todayIso);
+  root.querySelector('button[data-action="count"]').click();
+  await tick();
+  await tick();
+  assert.deepEqual(plain(calls.filter((c) => c.service === "set_stock")[1].service_data), {
+    product: "ba", amount: 400,
+  });
+  set("purchase-product", "sh");
+  set("purchase-amount", "250");
+  set("purchase-date", "2026-01-02");
+  root.querySelector('button[data-action="purchase"]').click();
+  await tick();
+  await tick();
+  assert.deepEqual(plain(calls.filter((c) => c.service === "log_purchase")[2].service_data), {
+    product: "sh", amount: 250, date: "2026-01-02",
+  });
+  // Date pickers stop at today.
+  for (const name of ["purchase-date", "count-date"]) {
+    assert.equal(root.querySelector(`[name="${name}"]`).getAttribute("max"), todayIso);
+  }
+
   // Deleting a purchase asks first.
   root.querySelector('button[data-action="ask-delete"][data-value="p1"]').click();
   assert.equal(calls.filter((c) => c.service === "delete_inventory_record").length, 0);

@@ -176,6 +176,20 @@ async def test_amount_or_packs(hass: HomeAssistant) -> None:
     await _call(hass, "log_purchase", {"product": "Loose", "amount": 2})
 
 
+async def test_future_dates_refused(hass: HomeAssistant) -> None:
+    """A count or purchase dated in the future would freeze the stock until then."""
+    await _tracked_setup(hass)
+    for service, data in (
+        ("set_stock", {"amount": 1}),
+        ("log_purchase", {"amount": 1}),
+    ):
+        for when in ({"date": "2099-01-01"}, {"datetime": "2099-01-01 10:00:00"}):
+            with pytest.raises(ServiceValidationError) as err:
+                await _call(hass, service, {"product": "Threeway", **data, **when})
+            assert err.value.translation_key == "record_date_in_future"
+    assert (await _inventory(hass))["records"] == []
+
+
 async def test_delete_inventory_record(hass: HomeAssistant) -> None:
     await _tracked_setup(hass)
     await _count_purchase_apply(hass)

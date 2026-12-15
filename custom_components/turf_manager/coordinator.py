@@ -9,7 +9,7 @@ from uuid import uuid4
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
@@ -935,6 +935,13 @@ class TurfCoordinator(DataUpdateCoordinator[SiteState]):
         self, kind: str, product: Product, when: datetime | date | None, data: dict[str, Any]
     ) -> dict[str, Any]:
         start, all_day = _start_of(when)
+        # A future count or purchase would hide every record before it until
+        # that day comes, so refuse it (a mistyped year is the usual cause).
+        now = dt_util.now()
+        if (start.date() > now.date()) if all_day else (start > now):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="record_date_in_future"
+            )
         return {
             "id": uuid4().hex,
             "type": kind,

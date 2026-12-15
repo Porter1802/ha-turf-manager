@@ -1037,6 +1037,9 @@
     "log_date_in_future": {
       "message": "The log date can't be in the future."
     },
+    "record_date_in_future": {
+      "message": "A purchase or stock count can't be dated in the future."
+    },
     "zone_not_found": {
       "message": "There's no irrigation zone called {zone}. Available: {available}."
     },
