@@ -139,6 +139,40 @@ Several products applied together (a tank mix, or fertiliser with a wetting agen
 
 To change a mix's rates, delete it and log it again; its date, area and notes can be edited.
 
+## Inventory
+
+Turf Manager can keep track of how much of each product you have on the shelf.
+
+**Turn it on per product.** Edit the product and set a **Pack unit** (g, kg, mL or L). Optionally add a **Pack size** (for example 2 for a 2 L bottle, so you can log purchases as a number of packs) and a **Low stock level**. A product with no pack unit isn't tracked and gets nothing new. If the pack unit measures something different from the rate unit (litres for a rate in kg), enter the product's density.
+
+**How stock is worked out.** A **stock count** is the starting point: until you do one, stock is unknown. From the latest count, stock is
+
+```
+count + purchases after it − applications after it
+```
+
+- Applications use the total worked out from the rate and the lawn's area. For a mix, only this product's share counts. An application with no rate or no area can't be counted; it's listed in the stock sensor's `uncounted_applications`.
+- "After" means when it happened, not when you logged it, so a back-dated spray before the count isn't subtracted. A spray logged for the whole day on the day you counted is treated as after the count (listed in `same_day_applications`). If that's wrong, count again.
+- If stock goes below zero, the sensor's `count_needed` turns on: something wasn't logged, so do a count.
+
+**What you get per tracked product.** Each tracked product has its own device with:
+
+| Entity | What it's for |
+|---|---|
+| `sensor.<product>_stock` | Stock in the pack unit. Attributes: last count, last purchase, `applications_left` (at the last application's amount), `spend_season`, `count_needed`, and the uncounted and same-day applications. |
+| `binary_sensor.<product>_low_stock` | On at or below the low stock level (only when you set one) |
+
+**Actions.**
+
+| Action | Use |
+|---|---|
+| `turf_manager.log_purchase` | `product`, then `amount` (in the pack unit) or `packs`, optional `price`, `supplier`, `date`, `notes` |
+| `turf_manager.set_stock` | A stock count: `product`, `amount` left, optional `date` |
+| `turf_manager.delete_inventory_record` | Delete a purchase or count by `record_id` |
+| `turf_manager.get_inventory` | Returns each tracked product's stock, the purchases and counts, and this season's spend |
+
+Purchases and counts are kept with the log but are never log entries, so they don't appear on calendars. Deleting a product keeps its purchases (they show its last name).
+
 ## Reminders
 
 Import the blueprint, then create an automation from it. It picks the lawn's PGR progress sensor, your phone, a threshold (for example 90%) and a time of day:
@@ -154,7 +188,7 @@ Turf Manager includes a ready-made dashboard:
 1. Go to **Settings → Dashboards → Add dashboard**.
 2. Choose **Turf Manager**, name it (for example "Lawn") and pick an icon.
 
-You get a tab for each lawn, plus **History** and **Settings** tabs.
+You get a tab for each lawn, plus **History** and **Settings** tabs, and an **Inventory** tab once a product's stock is tracked.
 
 **Each lawn's tab** has three columns:
 
@@ -162,9 +196,11 @@ You get a tab for each lawn, plus **History** and **Settings** tabs.
 - **Mowing and products:** mower type and cut height with a **Log** button, then product and rate with a **Log** button. Each form starts with a **Date**: today unless you pick an earlier day to catch up. Above each are when you last did it and, for products, nitrogen this season. For a mix, pick each product and rate and press **Add**; an "In this mix" card lists them (remove one with ✕, or **Clear**), and **Log** records them together.
 - **Renovation, irrigation and weather:** when you last scarified, cored and top dressed and an activity picker with a **Log** button; then last watered, the 7-day watering total, a toggle per sprinkler zone and a form to log watering by hand; then the daily mean temperatures and your forecast.
 
+**Inventory:** each tracked product's stock (marked **Low** or **Count needed** when it applies, or "Do a stock count" before the first count), forms to log a purchase or a stock count, the purchase history with delete, and what you've spent this season.
+
 **History:**
 
-- A table of everything logged, newest first, filterable by PGR, applications, mowing or activities. Each row shows the details (totals, nitrogen, clippings, weather, notes) and has a delete button that asks you to confirm.
+- A table of everything logged, newest first, filterable by PGR, applications, mowing or activities (and **Purchases**, when a product's stock is tracked). Each row shows the details (totals, nitrogen, clippings, weather, notes) and has a delete button that asks you to confirm.
 - The lawn calendars.
 - A 60-day graph of GDD since PGR.
 
