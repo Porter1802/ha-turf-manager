@@ -1003,6 +1003,7 @@ const INVENTORY_STYLES = `
     border: 1px solid var(--divider-color); background: var(--card-background-color);
     color: var(--primary-text-color); }
   form input[type="number"] { width: 6em; }
+  form input[name="count-amount"] { width: 8em; }
   form button.go { background: var(--primary-color); color: var(--text-primary-color, #fff);
     border: none; border-radius: 4px; padding: 7px 14px; font: inherit; cursor: pointer; }
   .spend { padding: 8px 16px 14px; border-top: 1px solid var(--divider-color); }
@@ -1169,7 +1170,11 @@ class TurfManagerInventoryCard extends (globalThis.HTMLElement || class {}) {
         ? `${p.applications_left} application${p.applications_left === 1 ? "" : "s"} left`
         : "";
     const counted = p.last_count ? `Counted ${p.last_count.date}` : "";
-    const hint = [left, counted].filter(Boolean).join(" · ");
+    const missed = (p.uncounted_applications || []).length;
+    const uncounted = missed
+      ? `${missed} application${missed === 1 ? "" : "s"} not counted (no rate or lawn area)`
+      : "";
+    const hint = [left, counted, uncounted].filter(Boolean).join(" · ");
     return `
       <tr class="product">
         <td class="what"><div class="summary">${escapeHtml(p.name)}${badges}</div>

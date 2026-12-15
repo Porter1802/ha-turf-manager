@@ -26,10 +26,12 @@ function makeInventory() {
       {
         product_id: "ba", name: "Bow & <b>Arrow</b>", product_type: "herbicide", unit: "mL", stock: 80,
         low: true, count_needed: false, applications_left: 0, low_stock: 100, pack_size: 500,
+        uncounted_applications: ["a7", "a9"],
       },
       {
         product_id: "sh", name: "Sedgehammer", product_type: "herbicide", unit: "g", stock: null,
         low: null, count_needed: false, applications_left: null, low_stock: null, pack_size: null,
+        uncounted_applications: [],
       },
       {
         product_id: "fp", name: "Fipronil", product_type: "insecticide", unit: "kg", stock: -0.5,
@@ -106,7 +108,11 @@ async function main() {
   assert.ok(stockRows()[1].querySelector(".badge"), "low marker");
   assert.match(text(stockRows()[1].querySelector(".badge")), /^Low$/);
   assert.equal(root.querySelector("b"), null, "names are escaped");
+  // Sprays that couldn't be subtracted (no rate or lawn area) are pointed out.
+  assert.match(text(stockRows()[1]), /2 applications not counted \(no rate or lawn area\)/);
+  assert.doesNotMatch(text(stockRows()[0]), /not counted/);
   assert.match(text(stockRows()[2]), /Sedgehammer.*Do a stock count/);
+  assert.doesNotMatch(text(stockRows()[2]), /not counted/);
   assert.match(text(stockRows()[3]), /Fipronil.*Count needed/);
   assert.equal(stockRows()[0].querySelector(".badge"), null, "not low");
 
