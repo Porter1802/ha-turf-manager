@@ -13,6 +13,9 @@
  *   with filters and delete.
  * - Mix card (custom:turf-manager-mix-card): the products added to a lawn's
  *   mix so far, with remove and clear.
+ * - Inventory card (custom:turf-manager-inventory-card, fork): stock of every
+ *   tracked product, purchase history, season spend, and forms to log a
+ *   purchase or a stock count.
  */
 
 const DOMAIN = "turf_manager";
@@ -20,6 +23,7 @@ const STRATEGY_TYPE = "turf-manager";
 const ELEMENT_NAME = `ll-strategy-dashboard-${STRATEGY_TYPE}`;
 const CARD_TYPE = "turf-manager-log-card";
 const MIX_CARD_TYPE = "turf-manager-mix-card";
+const INVENTORY_CARD_TYPE = "turf-manager-inventory-card";
 
 const ACTIVITIES = [
   ["scarify", "Scarified"],
@@ -422,17 +426,49 @@ function emptyView() {
   };
 }
 
+/** A tracked product's device: it has the stock sensor or the low-stock sensor. */
+function isProductDevice(entities) {
+  return Boolean(entities["sensor:product_stock"] || entities["binary_sensor:product_low_stock"]);
+}
+
+/** Stock, purchases and spend for every tracked product. */
+function inventoryView() {
+  return {
+    type: "sections",
+    title: "Inventory",
+    path: "inventory",
+    max_columns: 2,
+    sections: [
+      {
+        type: "grid",
+        cards: [
+          heading("Products", "mdi:package-variant"),
+          { type: `custom:${INVENTORY_CARD_TYPE}`, ...FULL },
+        ],
+      },
+    ],
+  };
+}
+
 /** Build the dashboard config. Exported so it can be tested outside a browser. */
 function generateDashboard(config, hass) {
   const byDevice = entitiesByDevice(hass);
-  // Every Turf Manager device is a lawn. Don't key on one sensor: lawns not
-  // tracking PGR have no GDD sensor, and any sensor can be hidden.
+  // Every Turf Manager device is a lawn, except the devices of tracked products
+  // (fork: inventory). Don't key a lawn on one sensor: lawns not tracking PGR
+  // have no GDD sensor, and any sensor can be hidden.
+  const productIds = Object.keys(byDevice).filter((id) => isProductDevice(byDevice[id]));
   const lawns = Object.keys(byDevice)
+    .filter((id) => !productIds.includes(id))
     .map((id) => ({ id, name: deviceName(hass, id, "Lawn"), entities: byDevice[id] }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const views = lawns.length
-    ? [...lawns.map((lawn) => lawnView(hass, lawn)), historyView(lawns), settingsView(lawns)]
+    ? [
+        ...lawns.map((lawn) => lawnView(hass, lawn)),
+        ...(productIds.length ? [inventoryView()] : []),
+        historyView(lawns),
+        settingsView(lawns),
+      ]
     : [emptyView()];
 
   // Keep view paths unique (a lawn could be called "History").
@@ -478,13 +514,63 @@ const FILTERS = [
   { key: "mow", label: "Mowing" },
   { key: "activity", label: "Activities" },
   { key: "irrigation", label: "Watering" },
+  // Fork (inventory): shown only when a product's stock is tracked; read from get_inventory.
+  { key: "purchases", label: "Purchases", needsStock: true },
 ];
+
+/** Entity ids of tracked products' stock sensors. */
+function stockSensors(hass) {
+  return Object.values((hass && hass.entities) || {})
+    .filter((e) => e.platform === DOMAIN && e.translation_key === "product_stock")
+    .map((e) => e.entity_id);
+}
+
+/** Changes whenever any product's stock, last count or last purchase changes. */
+function stockSignature(hass) {
+  return stockSensors(hass)
+    .map((id) => {
+      const state = hass.states[id];
+      if (!state) return "";
+      const a = state.attributes || {};
+      const ref = (r) => (r && r.id) || "";
+      return `${state.state}|${ref(a.last_count)}|${ref(a.last_purchase)}|${a.spend_season ?? ""}`;
+    })
+    .join(",");
+}
+
+function formatAmount(value, unit) {
+  return `${Number(value).toLocaleString(undefined, { maximumFractionDigits: 3 })} ${unit || ""}`.trim();
+}
+
+function formatMoney(value, currency, locale) {
+  try {
+    return new Intl.NumberFormat(locale, { style: "currency", currency: currency || "AUD" }).format(value);
+  } catch (err) {
+    return `${currency || ""} ${Number(value).toFixed(2)}`.trim();
+  }
+}
+
+/** A purchase as a history row: "Bought Threeway 2 L (1 pack)". */
+function purchaseEntry(record, currency, locale) {
+  const packs = record.packs ? ` (${record.packs} pack${record.packs === 1 ? "" : "s"})` : "";
+  const details = [];
+  if (record.price !== undefined && record.price !== null) details.push(formatMoney(record.price, currency, locale));
+  if (record.supplier) details.push(record.supplier);
+  if (record.notes) details.push(record.notes);
+  return {
+    ...record,
+    kind: "purchase",
+    summary: `Bought ${record.product_name} ${formatAmount(record.amount, record.unit)}${packs}`,
+    purchase_details: details.join(" · "),
+  };
+}
 
 const KIND_ICONS = {
   application: "mdi:spray",
   mow: "mdi:mower",
   activity: "mdi:shovel",
   irrigation: "mdi:sprinkler-variant",
+  purchase: "mdi:cart-outline",
 };
 
 function escapeHtml(value) {
@@ -508,6 +594,7 @@ function entryIcon(entry) {
 
 /** Secondary line: amounts, nutrients, clippings, weather and notes. */
 function entryDetails(entry) {
+  if (entry.kind === "purchase") return entry.purchase_details || "";
   const parts = [];
   if (entry.kind === "application") {
     const items = (entry.products || [entry]).filter(
@@ -592,6 +679,8 @@ class TurfManagerLogCard extends (globalThis.HTMLElement || class {}) {
     this._confirming = null;
     this._busy = false;
     this._signature = undefined;
+    this._purchases = null; // loaded the first time the Purchases chip is chosen
+    this._stockSignature = undefined;
   }
 
   static getStubConfig() {
@@ -616,6 +705,29 @@ class TurfManagerLogCard extends (globalThis.HTMLElement || class {}) {
       this._signature = signature;
       this._load();
     }
+    const stock = stockSignature(hass);
+    if (stock !== this._stockSignature) {
+      const first = this._stockSignature === undefined;
+      this._stockSignature = stock;
+      if (this._purchases !== null) this._loadPurchases();
+      else if (first) this._render();
+    }
+  }
+
+  async _loadPurchases() {
+    try {
+      const result = await this._call("get_inventory", {}, true);
+      const response = (result && result.response) || {};
+      const locale = (this._hass && this._hass.locale && this._hass.locale.language) || undefined;
+      this._purchases = (response.records || [])
+        .filter((r) => r.type === "purchase")
+        .map((r) => purchaseEntry(r, response.currency, locale))
+        .reverse(); // newest first
+      this._error = null;
+    } catch (err) {
+      this._error = (err && err.message) || String(err);
+    }
+    this._render();
   }
 
   getCardSize() {
@@ -682,6 +794,7 @@ class TurfManagerLogCard extends (globalThis.HTMLElement || class {}) {
       this._filter = value;
       this._limit = this._config.page_size;
       this._confirming = null;
+      if (value === "purchases" && this._purchases === null) this._loadPurchases();
     } else if (action === "ask-delete") {
       this._confirming = value;
     } else if (action === "cancel") {
@@ -701,7 +814,8 @@ class TurfManagerLogCard extends (globalThis.HTMLElement || class {}) {
     const id = escapeHtml(entry.id);
     const details = entryDetails(entry);
     const lawn = showLawn && entry.lawn ? `${escapeHtml(entry.lawn)} · ` : "";
-    const actions =
+    // Purchases are deleted on the Inventory tab.
+    const actions = entry.kind === "purchase" ? "" :
       this._confirming === entry.id
         ? `<button class="danger" data-action="delete" data-value="${id}">Delete</button>` +
           `<button data-action="cancel">Cancel</button>`
@@ -721,19 +835,21 @@ class TurfManagerLogCard extends (globalThis.HTMLElement || class {}) {
   _render() {
     if (!this.shadowRoot || !this._config) return;
     const locale = (this._hass && this._hass.locale && this._hass.locale.language) || undefined;
-    const entries = filterEntries(this._entries || [], this._filter);
+    const purchases = this._filter === "purchases";
+    const entries = purchases ? this._purchases || [] : filterEntries(this._entries || [], this._filter);
     const shown = entries.slice(0, this._limit);
     const showLawn = !this._config.device_id;
     const title = this._config.title ? ` header="${escapeHtml(this._config.title)}"` : "";
+    const hasStock = stockSensors(this._hass).length > 0;
 
-    const filters = FILTERS.map(
+    const filters = FILTERS.filter((f) => !f.needsStock || hasStock).map(
       (f) =>
         `<button data-action="filter" data-value="${f.key}"` +
         `${f.key === this._filter ? ' class="active"' : ""}>${f.label}</button>`,
     ).join("");
 
     let body;
-    if (this._entries === null && !this._error) {
+    if ((purchases ? this._purchases : this._entries) === null && !this._error) {
       body = `<div class="message">Loading…</div>`;
     } else if (!shown.length) {
       body = `<div class="message">Nothing logged${this._filter === "all" ? "" : " of this kind"} yet.</div>`;
@@ -870,6 +986,280 @@ if (globalThis.customElements && !customElements.get(MIX_CARD_TYPE)) {
   customElements.define(MIX_CARD_TYPE, TurfManagerMixCard);
 }
 
+/* ------------------------------------------------------------------------ */
+/* Inventory card (fork)                                                    */
+/* ------------------------------------------------------------------------ */
+
+const INVENTORY_STYLES = `
+  ${CARD_STYLES}
+  h3 { margin: 0; padding: 14px 16px 6px; font-size: 1em; font-weight: 500; }
+  td.stock { white-space: nowrap; text-align: right; }
+  .badge { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px;
+    font-size: 0.8em; color: var(--text-primary-color, #fff); background: var(--warning-color, #f57c00); }
+  .badge.count { background: var(--error-color, #db4437); }
+  .hint { color: var(--secondary-text-color); font-size: 0.9em; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 16px 12px; }
+  form select, form input { font: inherit; padding: 6px 8px; border-radius: 4px; min-width: 0;
+    border: 1px solid var(--divider-color); background: var(--card-background-color);
+    color: var(--primary-text-color); }
+  form input[type="number"] { width: 6em; }
+  form button.go { background: var(--primary-color); color: var(--text-primary-color, #fff);
+    border: none; border-radius: 4px; padding: 7px 14px; font: inherit; cursor: pointer; }
+  .spend { padding: 8px 16px 14px; border-top: 1px solid var(--divider-color); }
+`;
+
+const INPUTS = [
+  "purchase-product", "purchase-packs", "purchase-amount", "purchase-price", "purchase-supplier",
+  "purchase-date", "count-product", "count-amount", "count-date",
+];
+
+/** Stock of every tracked product, purchase history and spend, with purchase and count forms. */
+class TurfManagerInventoryCard extends (globalThis.HTMLElement || class {}) {
+  constructor() {
+    super();
+    this._data = null;
+    this._error = null;
+    this._confirming = null;
+    this._busy = false;
+    this._signature = undefined;
+  }
+
+  static getStubConfig() {
+    return {};
+  }
+
+  setConfig(config) {
+    this._config = { title: "", ...(config || {}) };
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+      this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
+      // Enter in a field submits through the form's button, never a page navigation.
+      this.shadowRoot.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const button = ev.target.querySelector("button[data-action]");
+        if (button) button.click();
+      });
+    }
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    const signature = stockSignature(hass);
+    if (signature !== this._signature) {
+      this._signature = signature;
+      this._load();
+    }
+  }
+
+  getCardSize() {
+    return 6 + ((this._data && this._data.products.length) || 0);
+  }
+
+  getGridOptions() {
+    return { columns: 12, min_columns: 6 };
+  }
+
+  _locale() {
+    return (this._hass && this._hass.locale && this._hass.locale.language) || undefined;
+  }
+
+  async _call(service, data, returnResponse = false) {
+    const message = { type: "call_service", domain: DOMAIN, service, service_data: data };
+    if (returnResponse) message.return_response = true;
+    return this._hass.callWS(message);
+  }
+
+  async _load() {
+    if (!this._hass || !this._config) return;
+    try {
+      const result = await this._call("get_inventory", {}, true);
+      this._data = (result && result.response) || { products: [], records: [] };
+      this._error = null;
+    } catch (err) {
+      this._error = (err && err.message) || String(err);
+    }
+    this._render();
+  }
+
+  _value(name) {
+    const el = this.shadowRoot.querySelector(`[name="${name}"]`);
+    return el ? String(el.value).trim() : "";
+  }
+
+  async _submit(service, data, clear) {
+    this._busy = true;
+    try {
+      await this._call(service, data);
+      this._error = null;
+      for (const name of clear) {
+        const el = this.shadowRoot.querySelector(`[name="${name}"]`);
+        if (el) el.value = "";
+      }
+    } catch (err) {
+      this._error = (err && err.message) || String(err);
+    }
+    this._busy = false;
+    await this._load();
+  }
+
+  _purchase() {
+    const data = { product: this._value("purchase-product") };
+    const packs = this._value("purchase-packs");
+    const amount = this._value("purchase-amount");
+    if (Boolean(packs) === Boolean(amount)) {
+      this._error = "Enter an amount or a number of packs (one of them).";
+      this._render();
+      return;
+    }
+    if (packs) data.packs = Number(packs);
+    else data.amount = Number(amount);
+    const price = this._value("purchase-price");
+    if (price) data.price = Number(price);
+    const supplier = this._value("purchase-supplier");
+    if (supplier) data.supplier = supplier;
+    const date = this._value("purchase-date");
+    if (date) data.date = date;
+    this._submit("log_purchase", data, ["purchase-packs", "purchase-amount", "purchase-price", "purchase-supplier", "purchase-date"]);
+  }
+
+  _count() {
+    const amount = this._value("count-amount");
+    if (!amount) {
+      this._error = "Enter how much is left.";
+      this._render();
+      return;
+    }
+    const data = { product: this._value("count-product"), amount: Number(amount) };
+    const date = this._value("count-date");
+    if (date) data.date = date;
+    this._submit("set_stock", data, ["count-amount", "count-date"]);
+  }
+
+  _onClick(ev) {
+    const button = ev.target.closest("button");
+    if (!button || this._busy || !this._hass) return;
+    ev.preventDefault();
+    const { action, value } = button.dataset;
+    if (action === "purchase") return this._purchase();
+    if (action === "count") return this._count();
+    if (action === "delete") {
+      this._confirming = null;
+      this._submit("delete_inventory_record", { record_id: value }, []);
+      return;
+    }
+    if (action === "ask-delete") this._confirming = value;
+    else if (action === "cancel") this._confirming = null;
+    else return;
+    this._render();
+  }
+
+  _productRow(p) {
+    let stock;
+    if (p.stock === null || p.stock === undefined) {
+      stock = `<span class="hint">Do a stock count</span>`;
+    } else {
+      stock = escapeHtml(formatAmount(p.stock, p.unit));
+    }
+    const badges =
+      (p.low ? `<span class="badge">Low</span>` : "") +
+      (p.count_needed ? `<span class="badge count">Count needed</span>` : "");
+    const left =
+      p.applications_left !== null && p.applications_left !== undefined
+        ? `${p.applications_left} application${p.applications_left === 1 ? "" : "s"} left`
+        : "";
+    const counted = p.last_count ? `Counted ${p.last_count.date}` : "";
+    const hint = [left, counted].filter(Boolean).join(" · ");
+    return `
+      <tr class="product">
+        <td class="what"><div class="summary">${escapeHtml(p.name)}${badges}</div>
+          ${hint ? `<div class="details">${escapeHtml(hint)}</div>` : ""}</td>
+        <td class="stock">${stock}</td>
+      </tr>`;
+  }
+
+  _purchaseRow(record, currency, locale) {
+    const entry = purchaseEntry(record, currency, locale);
+    const id = escapeHtml(record.id);
+    const actions =
+      this._confirming === record.id
+        ? `<button class="danger" data-action="delete" data-value="${id}">Delete</button>` +
+          `<button data-action="cancel">Cancel</button>`
+        : `<button data-action="ask-delete" data-value="${id}" title="Delete purchase" aria-label="Delete purchase">` +
+          `<ha-icon icon="mdi:delete-outline"></ha-icon></button>`;
+    return `
+      <tr class="purchase">
+        <td class="when">${escapeHtml(formatWhen(record, locale))}</td>
+        <td class="what"><div class="summary">${escapeHtml(entry.summary)}</div>
+          ${entry.purchase_details ? `<div class="details">${escapeHtml(entry.purchase_details)}</div>` : ""}</td>
+        <td class="actions">${actions}</td>
+      </tr>`;
+  }
+
+  _render() {
+    if (!this.shadowRoot || !this._config) return;
+    // Keep what was typed across re-renders.
+    const typed = {};
+    for (const name of INPUTS) {
+      const el = this.shadowRoot.querySelector(`[name="${name}"]`);
+      if (el) typed[name] = el.value;
+    }
+    const locale = this._locale();
+    const error = this._error ? `<div class="message error">${escapeHtml(this._error)}</div>` : "";
+    const title = this._config.title ? ` header="${escapeHtml(this._config.title)}"` : "";
+    let body;
+    if (this._data === null) {
+      body = this._error ? "" : `<div class="message">Loading…</div>`;
+    } else if (!this._data.products.length && !(this._data.records || []).length) {
+      body =
+        `<div class="message">No product's stock is tracked yet. Give a product a pack unit under ` +
+        `Settings → Devices &amp; services → Turf Manager, then do a stock count here.</div>`;
+    } else {
+      const products = this._data.products;
+      const options = products
+        .map((p) => `<option value="${escapeHtml(p.product_id)}">${escapeHtml(p.name)}</option>`)
+        .join("");
+      const purchases = (this._data.records || [])
+        .filter((r) => r.type === "purchase")
+        .slice()
+        .reverse();
+      const currency = this._data.currency;
+      body =
+        `<table><tbody>${products.map((p) => this._productRow(p)).join("")}</tbody></table>` +
+        (products.length
+          ? `<h3>Log a purchase</h3><form>` +
+            `<select name="purchase-product" aria-label="Product">${options}</select>` +
+            `<input name="purchase-packs" type="number" min="0" step="any" placeholder="Packs" aria-label="Packs">` +
+            `<input name="purchase-amount" type="number" min="0" step="any" placeholder="or amount" aria-label="Amount">` +
+            `<input name="purchase-price" type="number" min="0" step="any" placeholder="Price" aria-label="Price">` +
+            `<input name="purchase-supplier" type="text" placeholder="Supplier" aria-label="Supplier">` +
+            `<input name="purchase-date" type="date" aria-label="Date">` +
+            `<button class="go" data-action="purchase">Log purchase</button></form>` +
+            `<h3>Stock count</h3><form>` +
+            `<select name="count-product" aria-label="Product">${options}</select>` +
+            `<input name="count-amount" type="number" min="0" step="any" placeholder="Amount left" aria-label="Amount left">` +
+            `<input name="count-date" type="date" aria-label="Date">` +
+            `<button class="go" data-action="count">Save count</button></form>`
+          : "") +
+        `<h3>Purchases</h3>` +
+        (purchases.length
+          ? `<table><tbody>${purchases.map((r) => this._purchaseRow(r, currency, locale)).join("")}</tbody></table>`
+          : `<div class="message">No purchases logged yet.</div>`) +
+        `<div class="spend">Spent this season: <strong>${escapeHtml(formatMoney(this._data.spend_season || 0, currency, locale))}</strong></div>`;
+    }
+    this.shadowRoot.innerHTML =
+      `<style>${INVENTORY_STYLES}</style><ha-card${title}>${error}${body}</ha-card>`;
+    for (const [name, value] of Object.entries(typed)) {
+      const el = this.shadowRoot.querySelector(`[name="${name}"]`);
+      if (el) el.value = value;
+    }
+  }
+}
+
+if (globalThis.customElements && !customElements.get(INVENTORY_CARD_TYPE)) {
+  customElements.define(INVENTORY_CARD_TYPE, TurfManagerInventoryCard);
+}
+
 if (globalThis.window) {
   window.customCards = window.customCards || [];
   if (!window.customCards.some((c) => c.type === CARD_TYPE)) {
@@ -886,6 +1276,13 @@ if (globalThis.window) {
       description: "The products in a lawn's application mix. Set entity to its Application mix sensor and device_id to the lawn.",
     });
   }
+  if (!window.customCards.some((c) => c.type === INVENTORY_CARD_TYPE)) {
+    window.customCards.push({
+      type: INVENTORY_CARD_TYPE,
+      name: "Turf Manager inventory",
+      description: "Stock of tracked products, purchase history and season spend, with purchase and stock-count forms.",
+    });
+  }
 }
 
 if (typeof module !== "undefined") {
@@ -893,6 +1290,7 @@ if (typeof module !== "undefined") {
     generateDashboard,
     TurfManagerLogCard,
     TurfManagerMixCard,
+    TurfManagerInventoryCard,
     escapeHtml,
     filterEntries,
     entryDetails,

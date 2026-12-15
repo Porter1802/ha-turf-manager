@@ -204,6 +204,53 @@ async function main() {
   click("button.more");
   assert.equal(rows().length, 20);
 
+  // No tracked products: no Purchases chip.
+  assert.equal(root.querySelector('button[data-value="purchases"]'), null, "no purchases chip");
+
+  // With a stock sensor there is a Purchases chip that lists purchases from get_inventory.
+  const stocked = {
+    ...hass,
+    entities: {
+      ...hass.entities,
+      "sensor.threeway_stock": {
+        entity_id: "sensor.threeway_stock", device_id: "tw", platform: "turf_manager",
+        translation_key: "product_stock",
+      },
+    },
+    callWS: async (message) => {
+      calls.push(message);
+      if (message.service === "get_inventory") {
+        return {
+          context: {},
+          response: {
+            products: [], spend_season: 0, currency: "AUD",
+            records: [
+              { id: "c1", type: "count", product_name: "Threeway", date: "2026-10-01",
+                start: "2026-10-01T10:00:00+10:00", all_day: false, amount: 1, unit: "L" },
+              { id: "p1", type: "purchase", product_name: "Threeway", date: "2026-10-02",
+                start: "2026-10-02T10:00:00+10:00", all_day: false, amount: 2, unit: "L", packs: 1,
+                price: 39.95, supplier: "Lawnhub" },
+              { id: "p2", type: "purchase", product_name: "Sedgehammer", date: "2026-10-09",
+                start: "2026-10-09T00:00:00+10:00", all_day: true, amount: 25, unit: "g" },
+            ],
+          },
+        };
+      }
+      return hass.callWS(message);
+    },
+  };
+  card.hass = stocked;
+  await tick();
+  click('button[data-value="purchases"]');
+  await tick();
+  await tick();
+  assert.ok(calls.some((c) => c.service === "get_inventory"), "purchases loaded");
+  assert.deepEqual(summaries(), ["Bought Sedgehammer 25 g", "Bought Threeway 2 L (1 pack)"]);
+  assert.match(rows()[1].querySelector(".details").textContent, /39\.95 · Lawnhub/);
+  assert.equal(root.querySelector('button[data-action="ask-delete"]'), null, "purchases are managed on the Inventory tab");
+  click('button[data-value="all"]');
+  assert.ok(!summaries().some((s) => s.startsWith("Bought")), "purchases are not in All");
+
   console.log("history card: all checks passed");
 }
 
