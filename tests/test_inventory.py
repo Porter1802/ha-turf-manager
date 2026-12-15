@@ -9,6 +9,8 @@ from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_integration import _lawn_device_id, _setup
 
@@ -201,6 +203,104 @@ async def test_entries_untouched(hass: HomeAssistant) -> None:
     store = entry.runtime_data.store
     assert [e["kind"] for e in store.entries] == ["application"]
     assert len(store.inventory) == 2
+
+
+def _product_entities(hass: HomeAssistant, sid: str) -> dict[str, str | None]:
+    registry = er.async_get(hass)
+    return {
+        "stock": registry.async_get_entity_id("sensor", DOMAIN, f"{sid}_product_stock"),
+        "low": registry.async_get_entity_id("binary_sensor", DOMAIN, f"{sid}_product_low_stock"),
+    }
+
+
+def _product_device(hass: HomeAssistant, sid: str) -> dr.DeviceEntry | None:
+    return next(
+        (d for d in dr.async_get(hass).devices if (DOMAIN, sid) in d.identifiers), None
+    )
+
+
+async def test_tracked_product_has_device_and_stock_entities(hass: HomeAssistant) -> None:
+    entry = await _tracked_setup(hass)
+    sid = _product_sid(entry, "Threeway")
+    device = _product_device(hass, sid)
+    assert device is not None
+    assert device.name == "Threeway"
+    assert (device.config_entry_id, device.config_subentry_id) == (entry.entry_id, sid)
+    assert _product_entities(hass, sid) == {
+        "stock": "sensor.threeway_stock",
+        "low": "binary_sensor.threeway_low_stock",
+    }
+    assert hass.states.get("sensor.threeway_stock").state == "unknown"
+
+    await _count_purchase_apply(hass)
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.threeway_stock")
+    assert float(state.state) == 2.6
+    assert state.attributes["unit_of_measurement"] == "L"
+    assert state.attributes["low_stock_level"] == 0.5
+    assert state.attributes["applications_left"] == 6
+    assert state.attributes["count_needed"] is False
+    assert state.attributes["last_count"]["amount"] == 1
+    assert hass.states.get("binary_sensor.threeway_low_stock").state == "off"
+
+    await _call(hass, "set_stock", {"product": "Threeway", "amount": 0.5})
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.threeway_stock").state) == 0.5
+    assert hass.states.get("binary_sensor.threeway_low_stock").state == "on"
+
+
+async def test_untracked_products_have_no_entities(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    registry = er.async_get(hass)
+    assert not [
+        e for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if e.unique_id.endswith(("_product_stock", "_product_low_stock"))
+    ]
+    for sid, sub in entry.subentries.items():
+        if sub.subentry_type == "product":
+            assert _product_device(hass, sid) is None
+
+
+async def test_tracked_product_without_level_has_no_low_stock_sensor(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    await _add_product(hass, entry, {**THREEWAY, "pack_unit": "L"})
+    sid = _product_sid(entry, "Threeway")
+    assert _product_entities(hass, sid) == {"stock": "sensor.threeway_stock", "low": None}
+
+
+async def test_untracking_removes_entities_and_device(hass: HomeAssistant) -> None:
+    entry = await _tracked_setup(hass)
+    await _count_purchase_apply(hass)
+    sid = _product_sid(entry, "Threeway")
+    sub = entry.subentries[sid]
+
+    # Removing the level drops only the low-stock sensor.
+    data = {k: v for k, v in sub.data.items() if k != "low_stock"}
+    hass.config_entries.async_update_subentry(entry, sub, data=data)
+    await hass.async_block_till_done()
+    assert _product_entities(hass, sid) == {"stock": "sensor.threeway_stock", "low": None}
+
+    # Removing the pack unit drops the device and its entities; records stay.
+    sub = entry.subentries[sid]
+    data = {k: v for k, v in sub.data.items() if k not in ("pack_unit", "pack_size")}
+    hass.config_entries.async_update_subentry(entry, sub, data=data)
+    await hass.async_block_till_done()
+    assert _product_entities(hass, sid) == {"stock": None, "low": None}
+    assert _product_device(hass, sid) is None
+    assert len(entry.runtime_data.store.inventory) == 2
+
+
+async def test_deleting_product_keeps_records(hass: HomeAssistant) -> None:
+    entry = await _tracked_setup(hass)
+    await _count_purchase_apply(hass)
+    sid = _product_sid(entry, "Threeway")
+    hass.config_entries.async_remove_subentry(entry, sid)
+    await hass.async_block_till_done()
+    assert _product_device(hass, sid) is None
+    assert _product_entities(hass, sid) == {"stock": None, "low": None}
+    inventory = await _inventory(hass)
+    assert inventory["products"] == []
+    assert [r["product_name"] for r in inventory["records"]] == ["Threeway", "Threeway"]
 
 
 async def test_store_without_inventory_key_loads(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:

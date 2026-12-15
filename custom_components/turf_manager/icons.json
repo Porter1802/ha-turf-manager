@@ -87,6 +87,9 @@
       },
       "zone_minutes_7d": {
         "default": "mdi:timer-sand"
+      },
+      "product_stock": {
+        "default": "mdi:package-variant"
       }
     },
     "binary_sensor": {
@@ -94,6 +97,12 @@
         "default": "mdi:sprout-outline",
         "state": {
           "on": "mdi:bell-alert"
+        }
+      },
+      "product_low_stock": {
+        "default": "mdi:package-variant-closed-check",
+        "state": {
+          "on": "mdi:package-variant-closed-remove"
         }
       }
     },

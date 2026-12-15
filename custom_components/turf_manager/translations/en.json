@@ -422,11 +422,17 @@
       },
       "zone_minutes_7d": {
         "name": "{zone} last 7 days"
+      },
+      "product_stock": {
+        "name": "Stock"
       }
     },
     "binary_sensor": {
       "pgr_due": {
         "name": "PGR due"
+      },
+      "product_low_stock": {
+        "name": "Low stock"
       }
     },
     "number": {
