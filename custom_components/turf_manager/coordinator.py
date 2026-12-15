@@ -9,7 +9,7 @@ from uuid import uuid4
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
@@ -70,6 +70,7 @@ from .models import (
     entry_start,
     entry_summary,
 )
+from .inventory import RECORD_COUNT, RECORD_PURCHASE, ProductStock, compute_stock
 from .store import TurfStore
 from .units import HEIGHT_UNIT_IN, HEIGHT_UNIT_MM, nutrient_g_per_m2, total_product
 from .weather_source import WeatherSource, async_entity_history
@@ -519,7 +520,18 @@ class TurfCoordinator(DataUpdateCoordinator[SiteState]):
             yesterday=self.store.get_day(today - timedelta(days=1)),
             lawns=lawns,
             forecast_days=len(self._forecast),
+            inventory=self._compute_inventory(today),
         )
+
+    def _compute_inventory(self, today: date) -> dict[str, ProductStock]:
+        tracked = [p for p in self.products().values() if p.tracked]
+        if not tracked:
+            return {}
+        applications = [e for e in self.store.entries if e["kind"] == KIND_APPLICATION]
+        season = self.season_start(today)
+        return {
+            p.id: compute_stock(p, self.store.inventory, applications, season) for p in tracked
+        }
 
     def _compute_lawn(self, lawn: Lawn, today: date) -> LawnState:
         base = lawn.base_temp
@@ -660,13 +672,7 @@ class TurfCoordinator(DataUpdateCoordinator[SiteState]):
     def _new_entry(
         self, lawn: Lawn, kind: str, when: datetime | date | None, data: dict[str, Any]
     ) -> dict[str, Any]:
-        if when is None:
-            start, all_day = dt_util.now(), False
-        elif isinstance(when, datetime):
-            start = dt_util.as_local(when if when.tzinfo else when.replace(tzinfo=dt_util.get_default_time_zone()))
-            all_day = False
-        else:
-            start, all_day = dt_util.start_of_local_day(when), True
+        start, all_day = _start_of(when)
         return {
             "id": uuid4().hex,
             "lawn_id": lawn.id,
@@ -923,6 +929,95 @@ class TurfCoordinator(DataUpdateCoordinator[SiteState]):
         await self.async_refresh()
         return entry
 
+    # --- Inventory (fork feature F6) ---------------------------------------------
+
+    def _new_record(
+        self, kind: str, product: Product, when: datetime | date | None, data: dict[str, Any]
+    ) -> dict[str, Any]:
+        start, all_day = _start_of(when)
+        # A future count or purchase would hide every record before it until
+        # that day comes, so refuse it (a mistyped year is the usual cause).
+        now = dt_util.now()
+        if (start.date() > now.date()) if all_day else (start > now):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="record_date_in_future"
+            )
+        return {
+            "id": uuid4().hex,
+            "type": kind,
+            "product_id": product.id,
+            "product_name": product.name,
+            "start": start.isoformat(),
+            "date": start.date().isoformat(),
+            "all_day": all_day,
+            "created": dt_util.now().isoformat(),
+            "unit": product.pack_unit,
+            **{k: v for k, v in data.items() if v is not None and v != ""},
+        }
+
+    async def _async_add_record(self, record: dict[str, Any]) -> dict[str, Any]:
+        self.store.add_record(record)
+        self.store.schedule_save()
+        self.async_recompute()
+        return record
+
+    async def async_log_purchase(
+        self,
+        product: Product,
+        *,
+        amount: float | None = None,
+        packs: float | None = None,
+        price: float | None = None,
+        supplier: str | None = None,
+        when: datetime | date | None = None,
+        notes: str | None = None,
+    ) -> dict[str, Any]:
+        """Record a purchase. Give ``amount`` (in the pack unit) or ``packs``."""
+        if amount is None:
+            amount = (packs or 0) * (product.pack_size or 0)
+        data = {"amount": round(amount, 3), "packs": packs, "price": price, "supplier": supplier, "notes": notes}
+        return await self._async_add_record(self._new_record(RECORD_PURCHASE, product, when, data))
+
+    async def async_set_stock(
+        self,
+        product: Product,
+        amount: float,
+        when: datetime | date | None = None,
+        notes: str | None = None,
+    ) -> dict[str, Any]:
+        """Record a stock count: how much is on the shelf, in the pack unit."""
+        data = {"amount": amount, "notes": notes}
+        return await self._async_add_record(self._new_record(RECORD_COUNT, product, when, data))
+
+    async def async_delete_record(self, record_id: str) -> dict[str, Any]:
+        record = self.store.delete_record(record_id)
+        if record is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="record_not_found",
+                translation_placeholders={"record_id": record_id},
+            )
+        self.store.schedule_save()
+        self.async_recompute()
+        return record
+
+    def has_record(self, record_id: str) -> bool:
+        return self.store.get_record(record_id) is not None
+
+    def inventory_records(
+        self, product_id: str | None, start: date | None, end: date | None
+    ) -> list[dict[str, Any]]:
+        """Purchases and stock counts, oldest first."""
+        out = []
+        for record in self.store.inventory:
+            if product_id and record["product_id"] != product_id:
+                continue
+            day = entry_date(record)
+            if (start and day < start) or (end and day > end):
+                continue
+            out.append(dict(record))
+        return out
+
     def has_entry(self, entry_id: str) -> bool:
         return self.store.get_entry(entry_id) is not None
 
@@ -1012,6 +1107,16 @@ def _product_fields(product: Product, rate: float | None, rate_unit: str | None)
         or None,
     }
     return {k: v for k, v in fields.items() if v is not None and v != ""}
+
+
+def _start_of(when: datetime | date | None) -> tuple[datetime, bool]:
+    """(local start, all_day) for a log entry or record: now, a datetime or a whole day."""
+    if when is None:
+        return dt_util.now(), False
+    if isinstance(when, datetime):
+        aware = when if when.tzinfo else when.replace(tzinfo=dt_util.get_default_time_zone())
+        return dt_util.as_local(aware), False
+    return dt_util.start_of_local_day(when), True
 
 
 def _derive_amounts(target: dict[str, Any], area: float | None) -> None:

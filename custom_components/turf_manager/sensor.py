@@ -29,7 +29,7 @@ from homeassistant.util import dt as dt_util
 from . import TurfConfigEntry
 from .const import ACTIVITIES_ENABLED_BY_DEFAULT, ACTIVITY_TYPES, DOMAIN, SUBENTRY_LAWN
 from .coordinator import COMPARISONS, TurfCoordinator
-from .entity import TurfLawnEntity, without_untracked_pgr
+from .entity import TurfLawnEntity, TurfProductEntity, without_untracked_pgr
 from .models import IrrigationZone, Lawn, LawnState, entry_start
 from .units import HEIGHT_UNIT_IN
 
@@ -350,6 +350,48 @@ async def async_setup_entry(
             ],
             config_subentry_id=subentry_id,
         )
+    for product in coordinator.products().values():
+        if product.tracked:
+            async_add_entities(
+                [ProductStockSensor(coordinator, product.id)], config_subentry_id=product.id
+            )
+
+
+class ProductStockSensor(TurfProductEntity, SensorEntity):
+    """How much of a tracked product is left, in its pack unit (unknown until a stock count)."""
+
+    def __init__(self, coordinator: TurfCoordinator, product_id: str) -> None:
+        super().__init__(coordinator, product_id, "product_stock")
+        self._attr_native_unit_of_measurement = coordinator.products()[product_id].pack_unit
+
+    @property
+    def native_value(self) -> float | None:
+        stock = self.stock
+        return None if stock is None else stock.stock
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        stock, product = self.stock, self.product
+        if stock is None or product is None:
+            return None
+        return {
+            "last_count": _record_summary(stock.last_count),
+            "last_purchase": _record_summary(stock.last_purchase),
+            "uncounted_applications": stock.uncounted_applications,
+            "same_day_applications": stock.same_day_applications,
+            "count_needed": stock.count_needed,
+            "applications_left": stock.applications_left,
+            "spend_season": stock.spend_season,
+            "low_stock_level": product.low_stock,
+            "pack_size": product.pack_size,
+        }
+
+
+def _record_summary(record: dict[str, Any] | None) -> dict[str, Any] | None:
+    if record is None:
+        return None
+    keys = ("id", "date", "start", "amount", "unit", "packs", "price", "supplier")
+    return {k: record[k] for k in keys if k in record}
 
 
 class LawnSensor(TurfLawnEntity, SensorEntity):

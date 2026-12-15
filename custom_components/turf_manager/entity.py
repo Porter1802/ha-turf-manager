@@ -9,7 +9,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, GRASS_COOL, GRASS_WARM, PGR_ENTITY_KEYS
 from .coordinator import TurfCoordinator
-from .models import Lawn, LawnState
+from .inventory import ProductStock
+from .models import Lawn, LawnState, Product
 
 _GRASS_MODEL = {GRASS_COOL: "Cool-season lawn", GRASS_WARM: "Warm-season lawn"}
 
@@ -60,4 +61,38 @@ class TurfLawnEntity(CoordinatorEntity[TurfCoordinator]):
             and self._lawn_id in self.coordinator.config_entry.subentries
             and self.lawn_state is not None
         )
+
+
+class TurfProductEntity(CoordinatorEntity[TurfCoordinator]):
+    """An entity of one tracked product (one device per tracked product subentry)."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: TurfCoordinator, product_id: str, key: str) -> None:
+        super().__init__(coordinator)
+        self._product_id = product_id
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{product_id}_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, product_id)},
+            name=coordinator.products()[product_id].name,
+            manufacturer="Turf Manager",
+            model="Product",
+            entry_type=DeviceEntryType.SERVICE,
+        )
+
+    @property
+    def product(self) -> Product | None:
+        """The product, or None once it has been deleted (until the entry reloads)."""
+        return self.coordinator.products().get(self._product_id)
+
+    @property
+    def stock(self) -> ProductStock | None:
+        if self.coordinator.data is None or self.product is None:
+            return None
+        return self.coordinator.data.inventory.get(self._product_id)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.stock is not None
 

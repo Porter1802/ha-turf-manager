@@ -157,6 +157,9 @@
             "p_percent": "Phosphorus (P)",
             "k_percent": "Potassium (K)",
             "density": "Density (liquids)",
+            "pack_size": "Pack size",
+            "pack_unit": "Pack unit",
+            "low_stock": "Low stock level",
             "gdd_interval": "PGR GDD interval",
             "pgr_model": "PGR growth model",
             "moa_group": "Mode of action group",
@@ -165,6 +168,9 @@
           "data_description": {
             "n_percent": "Percent by weight, from the label analysis. Used for the seasonal nitrogen total.",
             "density": "Used to convert liquid rates to weight for nutrient totals. Defaults to 1.0.",
+            "pack_size": "How much one pack holds, in the pack unit (e.g. 2 for a 2 L bottle). Lets you log a purchase as a number of packs.",
+            "pack_unit": "Track this product's stock in this unit. Leave at None to not track stock.",
+            "low_stock": "Flag the product as low when stock is at or below this, in the pack unit.",
             "gdd_interval": "PGRs only. Choosing this product for a lawn sets its GDD target to this.",
             "pgr_model": "PGRs only. Enables the relative growth sensor (UNL model).",
             "moa_group": "Herbicide or fungicide group (e.g. HRAC 'B'), so you can rotate modes of action."
@@ -172,7 +178,8 @@
         }
       },
       "error": {
-        "name_exists": "A product with this name already exists."
+        "name_exists": "A product with this name already exists.",
+        "density_needed": "This pack unit measures a different thing from the rate unit. Enter the product's density to convert between them."
       },
       "abort": {
         "reconfigure_successful": "Product updated."
@@ -287,6 +294,15 @@
         "trinexapac": "Trinexapac-ethyl",
         "paclobutrazol": "Paclobutrazol",
         "prohexadione": "Prohexadione-calcium"
+      }
+    },
+    "pack_unit": {
+      "options": {
+        "none": "None (don't track stock)",
+        "g": "Grams (g)",
+        "kg": "Kilograms (kg)",
+        "mL": "Millilitres (mL)",
+        "L": "Litres (L)"
       }
     },
     "mower_type": {
@@ -406,11 +422,17 @@
       },
       "zone_minutes_7d": {
         "name": "{zone} last 7 days"
+      },
+      "product_stock": {
+        "name": "Stock"
       }
     },
     "binary_sensor": {
       "pgr_due": {
         "name": "PGR due"
+      },
+      "product_low_stock": {
+        "name": "Low stock"
       }
     },
     "number": {
@@ -863,6 +885,110 @@
           "description": "Anything worth remembering."
         }
       }
+    },
+    "log_purchase": {
+      "name": "Log purchase",
+      "description": "Records buying a product whose stock is tracked. Its stock goes up by the amount bought.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Site",
+          "description": "Only needed if you have more than one site."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Product name or id. The product needs a pack unit."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "How much was bought, in the product's pack unit. Give this or Packs."
+        },
+        "packs": {
+          "name": "Packs",
+          "description": "Number of packs bought (uses the product's pack size). Give this or Amount."
+        },
+        "price": {
+          "name": "Price",
+          "description": "What you paid in total, in your Home Assistant currency."
+        },
+        "supplier": {
+          "name": "Supplier",
+          "description": "Where you bought it."
+        },
+        "date": {
+          "name": "Date",
+          "description": "Date bought. Defaults to now."
+        },
+        "datetime": {
+          "name": "Date and time",
+          "description": "When it was bought."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Anything worth remembering."
+        }
+      }
+    },
+    "set_stock": {
+      "name": "Set stock (stock count)",
+      "description": "Records how much of a product is on the shelf. Stock is worked out from the latest count, plus purchases and minus applications after it.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Site",
+          "description": "Only needed if you have more than one site."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Product name or id. The product needs a pack unit."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "How much is left, in the product's pack unit."
+        },
+        "date": {
+          "name": "Date",
+          "description": "Date counted. Defaults to now."
+        },
+        "datetime": {
+          "name": "Date and time",
+          "description": "When it was counted."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Anything worth remembering."
+        }
+      }
+    },
+    "delete_inventory_record": {
+      "name": "Delete purchase or stock count",
+      "description": "Deletes a purchase or stock count.",
+      "fields": {
+        "record_id": {
+          "name": "Record id",
+          "description": "The purchase or stock count to delete (from Get inventory)."
+        }
+      }
+    },
+    "get_inventory": {
+      "name": "Get inventory",
+      "description": "Returns each tracked product's stock, the purchases and stock counts, and this season's spend.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Site",
+          "description": "Only needed if you have more than one site."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Limit to this product."
+        },
+        "start_date": {
+          "name": "Start date",
+          "description": "Earliest purchase or count date."
+        },
+        "end_date": {
+          "name": "End date",
+          "description": "Latest purchase or count date."
+        }
+      }
     }
   },
   "exceptions": {
@@ -911,8 +1037,23 @@
     "log_date_in_future": {
       "message": "The log date can't be in the future."
     },
+    "record_date_in_future": {
+      "message": "A purchase or stock count can't be dated in the future."
+    },
     "zone_not_found": {
       "message": "There's no irrigation zone called {zone}. Available: {available}."
+    },
+    "product_not_tracked": {
+      "message": "{product} has no pack unit, so its stock isn't tracked. Set one under Settings → Devices & services → Turf Manager."
+    },
+    "pack_size_needed": {
+      "message": "{product} has no pack size. Enter the amount bought instead, or set a pack size on the product."
+    },
+    "amount_or_packs": {
+      "message": "Give an amount or a number of packs (one of them, not both)."
+    },
+    "record_not_found": {
+      "message": "No purchase or stock count with id {record_id}."
     }
   },
   "issues": {

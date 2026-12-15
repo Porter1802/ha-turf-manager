@@ -104,6 +104,13 @@ CONF_GDD_INTERVAL: Final = "gdd_interval"
 CONF_PGR_MODEL: Final = "pgr_model"
 CONF_MOA_GROUP: Final = "moa_group"
 CONF_NOTES: Final = "notes"
+# Inventory (fork feature F6): a product is tracked once it has a pack unit.
+CONF_PACK_SIZE: Final = "pack_size"
+CONF_PACK_UNIT: Final = "pack_unit"
+CONF_LOW_STOCK: Final = "low_stock"
+PACK_UNIT_NONE: Final = "none"
+PACK_UNITS: Final = ["g", "kg", "mL", "L"]
+MASS_PACK_UNITS: Final = frozenset({"g", "kg"})
 
 PRODUCT_PGR: Final = "pgr"
 PRODUCT_TYPES: Final = [

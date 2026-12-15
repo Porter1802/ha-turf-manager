@@ -24,15 +24,23 @@ class TurfStore:
         self.entries: list[dict[str, Any]] = []
         # Sprinkler zones currently running: zone id -> ISO start time.
         self.running: dict[str, str] = {}
+        # Purchases and stock counts (fork feature F6); never mixed into entries.
+        self.inventory: list[dict[str, Any]] = []
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         self.temps = data.get("temps", {})
         self.entries = data.get("entries", [])
         self.running = data.get("running", {})
+        self.inventory = data.get("inventory", [])
 
     def _data_to_save(self) -> dict[str, Any]:
-        return {"temps": self.temps, "entries": self.entries, "running": self.running}
+        return {
+            "temps": self.temps,
+            "entries": self.entries,
+            "running": self.running,
+            "inventory": self.inventory,
+        }
 
     def schedule_save(self) -> None:
         self._store.async_delay_save(self._data_to_save, 2)
@@ -83,6 +91,21 @@ class TurfStore:
         if entry is not None:
             self.entries.remove(entry)
         return entry
+
+    # --- Inventory records ---------------------------------------------------
+
+    def add_record(self, record: dict[str, Any]) -> None:
+        self.inventory.append(record)
+        self.inventory.sort(key=entry_start)
+
+    def get_record(self, record_id: str) -> dict[str, Any] | None:
+        return next((r for r in self.inventory if r["id"] == record_id), None)
+
+    def delete_record(self, record_id: str) -> dict[str, Any] | None:
+        record = self.get_record(record_id)
+        if record is not None:
+            self.inventory.remove(record)
+        return record
 
     def entries_for(self, lawn_id: str, kind: str | None = None) -> list[dict[str, Any]]:
         """Entries for a lawn (oldest first), optionally filtered by kind."""

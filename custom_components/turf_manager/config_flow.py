@@ -44,12 +44,15 @@ from .const import (
     CONF_HEIGHT_UNIT,
     CONF_HUMIDITY_SENSOR,
     CONF_K,
+    CONF_LOW_STOCK,
     CONF_METHOD,
     CONF_MIN_RUN,
     CONF_MOA_GROUP,
     CONF_N,
     CONF_NOTES,
     CONF_P,
+    CONF_PACK_SIZE,
+    CONF_PACK_UNIT,
     CONF_PGR_MODEL,
     CONF_PGR_PRODUCT,
     CONF_PRESET,
@@ -76,6 +79,9 @@ from .const import (
     GRASS_WARM,
     HEIGHT_UNIT_AUTO,
     HEIGHT_UNIT_OPTIONS,
+    MASS_PACK_UNITS,
+    PACK_UNIT_NONE,
+    PACK_UNITS,
     PGR_MODEL_NONE,
     PGR_MODEL_OPTIONS,
     PRODUCT_PGR,
@@ -86,7 +92,7 @@ from .const import (
     SUBENTRY_ZONE,
 )
 from .gdd import METHODS
-from .units import RATE_UNITS
+from .units import RATE_UNITS, is_mass_unit
 
 _SITE_KEYS = (
     CONF_TEMP_SENSOR,
@@ -372,6 +378,15 @@ class LawnSubentryFlow(ConfigSubentryFlow):
         return self.async_create_entry(title=name, data=_lawn_data(self._input))
 
 
+def _pack_needs_density(data: dict[str, Any]) -> bool:
+    """A pack unit of the other kind (mass vs volume) from the rate unit needs a density."""
+    pack_unit = data.get(CONF_PACK_UNIT)
+    if pack_unit is None or data.get(CONF_DENSITY):
+        return False
+    rate_mass = is_mass_unit(data.get(CONF_RATE_UNIT) or "kg/100m²")
+    return rate_mass != (pack_unit in MASS_PACK_UNITS)
+
+
 class ProductSubentryFlow(ConfigSubentryFlow):
     """Add or edit a product in the library."""
 
@@ -402,12 +417,16 @@ class ProductSubentryFlow(ConfigSubentryFlow):
         errors: dict[str, str] = {}
         if user_input is not None:
             name = user_input.pop(CONF_NAME).strip()
+            data = {k: v for k, v in user_input.items() if v not in (None, "")}
+            if data.get(CONF_PGR_MODEL) == PGR_MODEL_NONE:
+                data.pop(CONF_PGR_MODEL)
+            if data.get(CONF_PACK_UNIT) == PACK_UNIT_NONE:
+                data.pop(CONF_PACK_UNIT)
             if self._name_taken(name):
                 errors[CONF_NAME] = "name_exists"
+            elif _pack_needs_density(data):
+                errors[CONF_PACK_UNIT] = "density_needed"
             else:
-                data = {k: v for k, v in user_input.items() if v not in (None, "")}
-                if data.get(CONF_PGR_MODEL) == PGR_MODEL_NONE:
-                    data.pop(CONF_PGR_MODEL)
                 if self.source == SOURCE_RECONFIGURE:
                     return self.async_update_and_abort(
                         self._get_entry(), self._get_reconfigure_subentry(), title=name, data=data
@@ -444,6 +463,11 @@ class ProductSubentryFlow(ConfigSubentryFlow):
                 _opt(CONF_P, values): _number(0, 100, "any", "%"),
                 _opt(CONF_K, values): _number(0, 100, "any", "%"),
                 _opt(CONF_DENSITY, values): _number(0.1, 5, "any", "kg/L"),
+                _opt(CONF_PACK_SIZE, values): _number(0, 100000),
+                vol.Required(
+                    CONF_PACK_UNIT, default=values.get(CONF_PACK_UNIT, PACK_UNIT_NONE)
+                ): _select([PACK_UNIT_NONE, *PACK_UNITS], "pack_unit"),
+                _opt(CONF_LOW_STOCK, values): _number(0, 100000),
                 _opt(CONF_GDD_INTERVAL, values): _number(50, 1500, 5, "GDD"),
                 vol.Required(
                     CONF_PGR_MODEL, default=values.get(CONF_PGR_MODEL, PGR_MODEL_NONE)

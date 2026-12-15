@@ -326,4 +326,40 @@ assert.deepEqual(
 assert.deepEqual(headingsOf(mixed.views[3]), ["Front lawn", "Lawns and products"]);
 assert.ok(JSON.stringify(mixed.views[3]).includes("number.lawn_front_gdd_target"));
 
+// No tracked products: no Inventory tab (checked above too: views are lawns, History, Settings).
+assert.ok(!config.views.some((v) => v.path === "inventory"), "no inventory tab without tracked products");
+
+// Tracked products have their own devices; they are not lawns, and they add an Inventory tab
+// after the lawn tabs and before History.
+const withProducts = mockHass();
+const addProduct = (device, name, keys) => {
+  withProducts.devices[device] = { id: device, name, name_by_user: null };
+  for (const [domain, key] of keys) {
+    const entityId = `${domain}.${device}_${key}`;
+    withProducts.entities[entityId] = {
+      entity_id: entityId, device_id: device, platform: "turf_manager", translation_key: key,
+    };
+    withProducts.states[entityId] = { entity_id: entityId, state: "1", attributes: {} };
+  }
+};
+addProduct("threeway", "Threeway", [["sensor", "product_stock"], ["binary_sensor", "product_low_stock"]]);
+addProduct("barricade", "Barricade", [["sensor", "product_stock"]]);
+const stocked = generateDashboard({}, withProducts);
+assert.deepEqual(
+  stocked.views.map((v) => v.title),
+  ["Back yard", "Front lawn", "Inventory", "History", "Settings"],
+  "product devices are not lawns; Inventory sits before History",
+);
+const inventoryView = stocked.views.find((v) => v.path === "inventory");
+assert.equal(inventoryView.type, "sections");
+const inventoryCards = cardsOf(inventoryView).filter((c) => c.type === "custom:turf-manager-inventory-card");
+assert.equal(inventoryCards.length, 1);
+assert.ok(!JSON.stringify(stocked.views.slice(0, 2)).includes("product_stock"), "lawn tabs have no product entities");
+// A lawn called "Inventory" keeps the paths unique.
+withProducts.devices.back.name_by_user = "Inventory";
+assert.deepEqual(
+  generateDashboard({}, withProducts).views.map((v) => v.path),
+  ["front-lawn", "inventory", "inventory-2", "history", "settings"],
+);
+
 console.log("dashboard strategy: all checks passed");

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -15,13 +15,17 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_GRASS_TYPE,
+    CONF_LOW_STOCK,
+    CONF_PACK_UNIT,
     CONF_TRACK_PGR,
     DEFAULT_TRACK_PGR,
     DOMAIN,
     LOGGER,
+    PACK_UNIT_NONE,
     PGR_ENTITY_KEYS,
     PLATFORMS,
     SUBENTRY_LAWN,
+    SUBENTRY_PRODUCT,
     SUBENTRY_ZONE,
 )
 from .coordinator import TurfCoordinator, site_config
@@ -86,6 +90,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TurfConfigEntry) -> bool
     coordinator.async_start()
     _async_remove_site_device(hass, entry)
     _async_remove_untracked_pgr_entities(hass, entry)
+    _async_remove_untracked_product_entities(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
@@ -143,6 +148,35 @@ def _async_remove_untracked_pgr_entities(hass: HomeAssistant, entry: ConfigEntry
                     entities.async_remove(entity_id)
 
 
+def _tracked(sub: ConfigSubentry) -> bool:
+    return sub.data.get(CONF_PACK_UNIT) not in (None, PACK_UNIT_NONE)
+
+
+@callback
+def _async_remove_untracked_product_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove the stock entities and device of products whose stock isn't tracked.
+
+    Also drops the low-stock sensor of a tracked product with no low-stock level.
+    Records of the product are kept; tracking it again recreates its entities.
+    """
+    entities = er.async_get(hass)
+    devices = dr.async_get(hass)
+    for sid, sub in entry.subentries.items():
+        if sub.subentry_type != SUBENTRY_PRODUCT:
+            continue
+        tracked = _tracked(sub)
+        unwanted = [] if tracked else [("sensor", "product_stock")]
+        if not tracked or sub.data.get(CONF_LOW_STOCK) is None:
+            unwanted.append(("binary_sensor", "product_low_stock"))
+        for platform, key in unwanted:
+            if entity_id := entities.async_get_entity_id(platform, DOMAIN, f"{sid}_{key}"):
+                entities.async_remove(entity_id)
+        if not tracked:
+            for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
+                if (DOMAIN, sid) in device.identifiers:
+                    devices.async_remove_device(device.id)
+
+
 def _signature(entry: ConfigEntry) -> tuple[Any, ...]:
     """Settings that need a reload (entities/devices change) when edited."""
     lawns = tuple(
@@ -159,7 +193,15 @@ def _signature(entry: ConfigEntry) -> tuple[Any, ...]:
             if sub.subentry_type == SUBENTRY_ZONE
         )
     )
-    return (tuple(sorted(site_config(entry).items())), lawns, zones)
+    # Tracked products have their own device and stock entities (fork feature F6).
+    products = tuple(
+        sorted(
+            (sid, sub.title, sub.data.get(CONF_PACK_UNIT), sub.data.get(CONF_LOW_STOCK) is not None)
+            for sid, sub in entry.subentries.items()
+            if sub.subentry_type == SUBENTRY_PRODUCT and _tracked(sub)
+        )
+    )
+    return (tuple(sorted(site_config(entry).items())), lawns, zones, products)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: TurfConfigEntry) -> None:

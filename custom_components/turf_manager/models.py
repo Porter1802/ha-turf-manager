@@ -21,8 +21,11 @@ from .const import (
     CONF_MIN_RUN,
     CONF_MOA_GROUP,
     CONF_N,
+    CONF_LOW_STOCK,
     CONF_NOTES,
     CONF_P,
+    CONF_PACK_SIZE,
+    CONF_PACK_UNIT,
     CONF_PGR_MODEL,
     CONF_PGR_PRODUCT,
     CONF_PRODUCT_TYPE,
@@ -41,6 +44,7 @@ from .const import (
     KIND_APPLICATION,
     KIND_IRRIGATION,
     KIND_MOW,
+    PACK_UNIT_NONE,
     PGR_MODEL_NONE,
     PRODUCT_PGR,
 )
@@ -116,15 +120,24 @@ class Product:
     pgr_model: str | None = None
     moa_group: str | None = None
     notes: str | None = None
+    pack_size: float | None = None
+    pack_unit: str | None = None
+    low_stock: float | None = None
 
     @property
     def is_pgr(self) -> bool:
         return self.product_type == PRODUCT_PGR
 
+    @property
+    def tracked(self) -> bool:
+        """True when the product's stock is tracked (it has a pack unit)."""
+        return self.pack_unit is not None
+
     @classmethod
     def from_subentry(cls, subentry: ConfigSubentry) -> Product:
         data = subentry.data
         model = data.get(CONF_PGR_MODEL)
+        pack_unit = data.get(CONF_PACK_UNIT)
         return cls(
             id=subentry.subentry_id,
             name=subentry.title,
@@ -140,6 +153,9 @@ class Product:
             pgr_model=None if model in (None, PGR_MODEL_NONE) else model,
             moa_group=data.get(CONF_MOA_GROUP),
             notes=data.get(CONF_NOTES),
+            pack_size=data.get(CONF_PACK_SIZE),
+            pack_unit=None if pack_unit in (None, PACK_UNIT_NONE) else pack_unit,
+            low_stock=data.get(CONF_LOW_STOCK),
         )
 
 
@@ -192,6 +208,8 @@ class SiteState:
     yesterday: dict[str, Any] | None
     lawns: dict[str, LawnState]
     forecast_days: int = 0
+    # Stock of each tracked product (fork feature F6), keyed by product id.
+    inventory: dict[str, Any] = field(default_factory=dict)
 
 
 # --- Log entry helpers ----------------------------------------------------
